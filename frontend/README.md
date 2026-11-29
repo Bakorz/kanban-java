@@ -88,9 +88,12 @@ Routes: `/` (public landing page), `/preview` (redirects to `/`), `/dashboard`,
 `/boards/:boardId`, `/login`, `/register`, `/forgot-password`, `/reset-password`,
 `/auth/reset-password` (alias), `/auth/callback`, and a not-found screen.
 Sign-in, registration and recovery share a centred card on desktop and an
-unframed form on phones. Login and registration show a disabled Google option
-below the primary action until OAuth is implemented. Workspace routes update the document title and focus their first
-heading. The landing page sets its own title and keeps the skip link as the
+unframed form on phones. Login and registration offer Google sign-in below the
+email/password action. The Google button uses Supabase's browser PKCE flow and
+returns through `/auth/callback` to the dashboard; a cancelled or failed callback
+links back to login. See the [Google setup and live check](<../docs/LOCAL-DEMO.md#8-enable-and-verify-google-sign-in-auth-04>).
+Workspace routes update the document title and focus their first heading.
+The landing page sets its own title and keeps the skip link as the
 first stop. The skip link targets the main content, not a large interactive
 container.
 
@@ -114,8 +117,9 @@ Default browser tests use a synthetic, non-secret Auth endpoint configured only
 by Playwright. They intercept SDK HTTP responses and the Java API. There is no
 production fixture flag, injected session storage, custom JWT implementation or
 live Supabase access. They exercise public health/error/retry, SDK login, signup
-confirmation, actual SDK-generated PKCE recovery exchange, card/board CRUD,
-null clearing, keyboard moves/focus, mobile reflow and logout. Screenshots are
+confirmation, SDK-generated PKCE recovery and Google OAuth exchanges, Google
+cancellation/retry, card/board CRUD, null clearing, keyboard moves/focus, mobile
+reflow and logout. Screenshots are
 saved under ignored `.tools/screenshots/`. Unit tests mock SDK/fetch directly and
 cover cleanup, identity invalidation, initial loading/guards, bounded 401 retry,
 no mutation retry, request/SDK timeouts and server field errors.

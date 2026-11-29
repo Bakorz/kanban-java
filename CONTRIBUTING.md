@@ -81,7 +81,7 @@ Protect both `develop` and `main` with required pull requests and the `Branch fl
 
 The branch-flow workflow validates pull-request source/base branches using only GitHub event metadata. It does not check out or execute pull-request code and uses read-only repository permissions. It checks that same-repository `develop` is the sole source into `main`, and that short-lived prefixed work branches target `develop`.
 
-The workflow uses `pull_request_target` so its policy comes from the trusted base branch. Branch protection and repository settings must be verified on GitHub, not assumed from documentation. Build/test checks will be added when application code exists. Secret-scanning automation is separate and is not claimed as enabled here.
+The workflow uses `pull_request_target` so its policy comes from the trusted base branch. Branch protection and repository settings must be verified on GitHub, not assumed from documentation. Application build and test checks are configured separately; see [progress](<docs/PROGRESS.md>) for recorded results. Secret-scanning automation is separate and is not claimed as enabled here.
 
 ## Database changes
 

@@ -38,7 +38,7 @@ test('auth actions are aligned and the password eye works without submitting', a
 
   const submit = page.getByRole('button', { name: 'Log in', exact: true });
   const google = page.getByRole('button', { name: 'Sign in with Google', exact: true });
-  await expect(google).toBeDisabled();
+  await expect(google).toBeEnabled();
   const mainAction = await submit.boundingBox();
   const googleAction = await google.boundingBox();
   const label = await google.getByText('Sign in with Google', { exact: true }).boundingBox();
@@ -64,6 +64,53 @@ test('auth actions are aligned and the password eye works without submitting', a
   await expect(password).toHaveAttribute('type', 'password');
   await expect(password).toHaveValue('fixture-password');
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test('Google OAuth cancellation can be retried and a PKCE session can open an owned board', async ({ page }) => {
+  test.skip(realApi, 'Explicit SDK mock fixture only.');
+  await authRoutes(page);
+  let attempts = 0;
+  let exchanges = 0;
+  const board = { id: 'google-board', name: 'Google workspace', description: null };
+  await page.route('https://auth.kanban.test/auth/v1/authorize?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('provider')).toBe('google');
+    expect(query.get('code_challenge_method')).toBe('s256');
+    expect(query.get('code_challenge')).toBeTruthy();
+    expect(query.has('scopes')).toBe(false);
+    const callback = new URL(query.get('redirect_to'));
+    expect(callback.href).toBe(new URL('/auth/callback', page.url()).href);
+    // Simulate the provider round trip; the app still uses the real SDK's PKCE flow.
+    if (++attempts === 1) callback.hash = 'error=access_denied&error_description=Fixture+provider+details';
+    else callback.searchParams.set('code', 'fixture-google-code');
+    return route.fulfill({ status: 302, headers: { location: callback.href } });
+  });
+  await page.route('https://auth.kanban.test/auth/v1/token**', async (route) => {
+    exchanges++;
+    expect(new URL(route.request().url()).searchParams.get('grant_type')).toBe('pkce');
+    expect(route.request().postDataJSON()).toMatchObject({ auth_code: 'fixture-google-code', code_verifier: expect.any(String) });
+    return route.fulfill({ json: token });
+  });
+  await page.route('**/api/boards', (route) => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${token.access_token}`);
+    return route.fulfill({ json: { boards: [board] } });
+  });
+  await page.route(`**/api/boards/${board.id}`, (route) => route.fulfill({ json: { board, columns: [] } }));
+
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Sign in with Google' }).click();
+  await expect(page.getByRole('alert')).toHaveText(/Sign-in was cancelled or denied/);
+  await expect(page.getByText('Fixture provider details')).toHaveCount(0);
+  expect(exchanges).toBe(0);
+  await page.getByRole('link', { name: 'Back to log in' }).click();
+  await expect(page.getByLabel('Password (required)')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign in with Google' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(exchanges).toBe(1);
+  await page.getByRole('link', { name: board.name, exact: true }).click();
+  await expect(page.getByRole('heading', { name: board.name, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Log out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Log in to Kanban', level: 1 })).toBeVisible();
 });
 
 test('dashboard aligns its actions and replaces the loading skeleton with live results', async ({ page }, testInfo) => {
@@ -301,12 +348,19 @@ test('SDK PKCE recovery callback emits recovery permission and updates password'
   await page.route('https://auth.kanban.test/auth/v1/token**', async (route) => { exchanges++; expect(route.request().postDataJSON()).toHaveProperty('code_verifier'); return route.fulfill({ json: token }); });
   await page.route('https://auth.kanban.test/auth/v1/user**', async (route) => { if (route.request().method() === 'PUT') { updates++; expect(route.request().postDataJSON()).toMatchObject({ password: 'recovered-password' }); } return route.fulfill({ json: user }); });
   await page.goto('/forgot-password');
+  const callback = new URL('/reset-password', page.url());
+  const recoveryRequest = page.waitForRequest((request) =>
+    request.method() === 'POST' && new URL(request.url()).pathname === '/auth/v1/recover');
   await page.getByLabel('Email (required)').fill(user.email);
   await page.getByRole('button', { name: 'Send recovery link' }).click();
+  const request = await recoveryRequest;
+  expect(new URL(request.url()).searchParams.get('redirect_to')).toBe(callback.href);
+  expect(request.postDataJSON()).toMatchObject({ email: user.email, code_challenge: expect.any(String), code_challenge_method: 's256' });
   await expect(page.getByRole('status').filter({ hasText: 'If an account exists' })).toBeVisible();
   // The real SDK generated and persisted its PKCE verifier during /recover.
   // Only the provider's code exchange response is mocked; no storage injection.
-  await page.goto('/reset-password?code=fixture-recovery-code');
+  callback.searchParams.set('code', 'fixture-recovery-code');
+  await page.goto(callback.href);
   await expect(page.getByLabel('New password (required)')).toBeVisible();
   expect(exchanges).toBe(1);
   await page.getByLabel('New password (required)').fill('recovered-password');
