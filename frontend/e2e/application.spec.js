@@ -109,6 +109,7 @@ test('Google OAuth cancellation can be retried and a PKCE session can open an ow
   expect(exchanges).toBe(1);
   await page.getByRole('link', { name: board.name, exact: true }).click();
   await expect(page.getByRole('heading', { name: board.name, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Log out options', exact: true }).click();
   await page.getByRole('button', { name: 'Log out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Log in to Kanban', level: 1 })).toBeVisible();
 });
@@ -133,11 +134,13 @@ test('dashboard aligns its actions and replaces the loading skeleton with live r
   await login(page);
   const heading = page.getByRole('heading', { name: 'My boards', exact: true });
   const create = page.getByRole('button', { name: 'New board' });
-  const logout = page.getByRole('button', { name: 'Log out', exact: true });
-  const progress = page.getByRole('progressbar', { name: 'Loading your boards…' });
-  await expect(progress).toBeVisible();
-  expect(await progress.getAttribute('value')).toBeNull();
-  await expect(logout.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+  const results = page.locator('.dash-results');
+  const skeleton = results.locator('.board-grid--loading');
+  await expect(skeleton).toBeVisible();
+  await expect(skeleton).toHaveAttribute('aria-hidden', 'true');
+  await expect(results).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await expect(page.getByText('Loading your boards', { exact: false })).toHaveCount(0);
   const [titleBox, createBox] = await Promise.all([heading.boundingBox(), create.boundingBox()]);
   expect(Math.abs(titleBox.y + titleBox.height / 2 - (createBox.y + createBox.height / 2))).toBeLessThan(2);
   expect(createBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
@@ -145,8 +148,9 @@ test('dashboard aligns its actions and replaces the loading skeleton with live r
   expect(await page.locator('body').evaluate((body) => body.scrollWidth - body.clientWidth)).toBe(0);
 
   releaseBoards();
-  await expect(progress).toHaveCount(0);
-  await expect(page.locator('.dash-results')).toHaveCSS('animation-name', 'none');
+  await expect(skeleton).toHaveCount(0);
+  await expect(results).toHaveAttribute('aria-busy', 'false');
+  await expect(results).toHaveCSS('animation-name', 'none');
   const roadmap = page.getByRole('link', { name: 'Product roadmap', exact: true });
   const release = page.getByRole('link', { name: 'Release checklist', exact: true });
   await expect(roadmap).toBeVisible();
@@ -169,6 +173,72 @@ test('dashboard aligns its actions and replaces the loading skeleton with live r
   await expect(page.getByLabel('Board name (required)')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(create).toBeFocused();
+});
+
+test('compact header reveals logout without signing out until confirmed', async ({ page }, testInfo) => {
+  test.skip(realApi, 'Requires control of the SDK logout response.');
+  await authRoutes(page);
+  await page.route('**/api/boards', (route) => route.fulfill({ json: { boards: [] } }));
+  let requests = 0;
+  let releaseLogout;
+  const logoutResponse = new Promise((resolve) => { releaseLogout = resolve; });
+  await page.route('https://auth.kanban.test/auth/v1/logout**', async (route) => {
+    requests++;
+    await logoutResponse;
+    await route.fulfill({ status: 204 });
+  });
+  await login(page);
+  const header = page.getByRole('banner');
+  const logo = header.getByRole('link', { name: 'Kanban', exact: true });
+  const trigger = header.getByRole('button', { name: 'Log out options', exact: true });
+  const logout = header.getByRole('button', { name: 'Log out', exact: true });
+  const mobile = testInfo.project.name === 'mobile';
+  const open = () => mobile ? trigger.tap() : trigger.press('Space');
+
+  await expect(logo).toHaveAttribute('href', '/');
+  await expect(header.getByRole('link')).toHaveCount(1);
+  await expect(logout).toHaveCount(0);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+  const iconBox = await trigger.boundingBox();
+  expect(iconBox.width).toBeGreaterThanOrEqual(44);
+  expect(iconBox.height).toBeGreaterThanOrEqual(44);
+
+  await open();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(logout).toBeVisible();
+  expect(await trigger.boundingBox()).toEqual(iconBox);
+  expect(requests).toBe(0);
+
+  if (mobile) {
+    await page.getByRole('heading', { name: 'My boards', exact: true }).tap();
+  } else {
+    await page.keyboard.press('Tab');
+    await expect(logout).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  }
+  await expect(logout).toHaveCount(0);
+  await open();
+  await open();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(logout).toHaveCount(0);
+  expect(requests).toBe(0);
+
+  await open();
+  if (mobile) await logout.tap();
+  else {
+    await page.keyboard.press('Tab');
+    await expect(logout).toBeFocused();
+    await page.keyboard.press('Enter');
+  }
+  const pending = header.getByRole('button', { name: 'Logging out…', exact: true });
+  await expect(pending).toBeDisabled();
+  await expect.poll(() => requests).toBe(1);
+  await pending.evaluate((button) => button.click());
+  releaseLogout();
+  await expect(page.getByRole('heading', { name: 'Log in to Kanban', level: 1 })).toBeVisible();
+  expect(requests).toBe(1);
 });
 
 test('board title, priority, and due-date filters preserve saved order and calendar days', async ({ page }, testInfo) => {
@@ -453,6 +523,7 @@ test('SDK login board/card CRUD keyboard moves null clearing and logout', async 
   await page.getByRole('button', { name: 'Confirm delete' }).click();
   await expect(page.getByRole('heading', { name: 'My boards', level: 1 })).toBeVisible();
   await expect(page.getByText('No boards yet', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Log out options', exact: true }).click();
   await page.getByRole('button', { name: 'Log out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Log in to Kanban', level: 1 })).toBeVisible();
 });

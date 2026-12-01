@@ -1,5 +1,5 @@
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect, useId, useRef, useState } from 'react';
 import { checkHealth } from './health.js';
 import { AuthProvider, useAuth } from './Auth.jsx';
 import { AuthPage } from './AuthPages.jsx';
@@ -60,21 +60,64 @@ function Protected({ children }) {
   // User-scoped views unmount on account change / logout / auth failure.
   return <div key={`${auth.generation}:${location.pathname}`}>{children}</div>;
 }
+function LogoutDisclosure({ pending, onConfirm }) {
+  const [open, setOpen] = useState(false);
+  const group = useRef(null);
+  const trigger = useRef(null);
+  const actionId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    function dismissOutside(event) {
+      if (!group.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, [open]);
+
+  return <div className="app-header__logout" ref={group} onKeyDown={(event) => {
+    if (open && event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false);
+      trigger.current?.focus();
+    }
+  }} onBlur={(event) => {
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }}>
+    <button ref={trigger} className="app-header__logout-icon" type="button" aria-label="Log out options"
+      aria-expanded={open} aria-controls={actionId} onClick={(event) => {
+        // Some browsers don't focus a button on click; keep Escape and Tab in reach.
+        event.currentTarget.focus();
+        setOpen((value) => !value);
+      }}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 16H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4M8 10h8m-3-3 3 3-3 3" /></svg>
+    </button>
+    <button id={actionId} className="app-header__logout-action" type="button" hidden={!open}
+      aria-disabled={pending || undefined} onClick={() => { if (!pending) onConfirm(); }}>
+      {pending ? 'Logging out…' : 'Log out'}
+    </button>
+  </div>;
+}
+
 function Shell() {
   const auth = useAuth();
   const op = useOperation();
   const { pathname } = useLocation();
   const onAuth = AUTH_ROUTES.has(pathname);
+  function signOut() {
+    void op.run(async () => {
+      const { error } = await auth.client.auth.signOut();
+      if (error) throw error;
+    });
+  }
   return <>
     <style>{'main h1[tabindex="-1"]:focus{outline:none}body.auth-body main h1[tabindex="-1"]:focus{text-decoration:underline;text-decoration-color:#1d4ed8;text-decoration-thickness:2px;text-underline-offset:8px}'}</style>
     <a className="skip-link" href="#content">Skip to main content</a>
-    <header className={`app-header${onAuth ? ' app-header--auth' : ''}`}><Link className="brand" to="/"><BrandMark />Kanban</Link>
-      <nav aria-label={onAuth ? 'Account' : 'Primary'}>{onAuth ? <Link className="app-header__back" to="/">Back to home</Link> : <><NavLink to="/" end>Home</NavLink><NavLink to="/dashboard">My boards</NavLink>
-        {auth.session ? <button className="app-header__logout" type="button" disabled={op.pending} onClick={() => { void op.run(async () => { const { error } = await auth.client.auth.signOut(); if (error) throw error; }); }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 16H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4M8 10h8m-3-3 3 3-3 3" /></svg>
-          {op.pending ? 'Logging out…' : 'Log out'}
-        </button> : <NavLink to="/login">Log in</NavLink>}</>}
-      </nav>
+    <header className={`app-header${onAuth ? ' app-header--auth' : ''}`}>
+      <Link className="brand" to="/"><BrandMark />Kanban</Link>
+      {onAuth ? <nav aria-label="Account"><Link className="app-header__back" to="/">Back to home</Link></nav>
+        : auth.session ? <LogoutDisclosure key={`${auth.generation}:${pathname}`} pending={op.pending} onConfirm={signOut} />
+          : !auth.loading && <Link className="app-header__login" to="/login">Log in</Link>}
     </header>
     <ErrorMessage error={op.error} />
     <Routes>

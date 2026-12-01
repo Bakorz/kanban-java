@@ -100,6 +100,7 @@ function HeroBoard() {
         <span className="kb-hero__name">Kanban</span>
         <span className="kb-hero__crumb">Website refresh</span>
         <span className="kb-hero__spacer" />
+        <span className="kb-hero__shared">Shared</span>
         <span className="kb-hero__avatar">K</span>
       </div>
       <div className="kb-hero__body">
@@ -111,7 +112,7 @@ function HeroBoard() {
 
 function AppBoard() {
   return (
-    <div className="ui kb-window" role="img" aria-label="The Kanban app showing a list of boards and the Website refresh board with To Do, In Progress and Done columns.">
+    <div className="ui kb-window" role="img" aria-label="A list of boards, including the shared Website refresh board, open with To Do, In Progress and Done columns.">
       <div className="kb-chrome">
         <span className="kb-dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="kb-brand"><span className="kb-mark"><i /><i /><i /></span>Kanban</span>
@@ -127,7 +128,7 @@ function AppBoard() {
           </div>
           <div className="kb-side__list">
             {[
-              ['Website refresh', '9 cards', true],
+              ['Website refresh', 'Shared', true],
               ['Q1 planning', '4 cards', false],
               ['Reading list', '6 cards', false],
               ['Home admin', '3 cards', false],
@@ -141,7 +142,7 @@ function AppBoard() {
           </div>
           <div className="kb-side__foot">
             <span className="kb-side__mark">K</span>
-            <span className="kb-side__who"><b>Your account</b><small>Only your boards</small></span>
+            <span className="kb-side__who"><b>Your account</b><small>Owned and shared boards</small></span>
           </div>
         </aside>
         <div className="kb-main">
@@ -251,7 +252,7 @@ export function Landing() {
       nodes.push(script);
     });
 
-    document.title = 'Kanban: a personal board for your tasks';
+    document.title = 'Kanban for solo and shared work';
 
     const restore = () => {
       // StrictMode mounts, unmounts and mounts again in development. Only take the kit down when
@@ -286,11 +287,11 @@ export function Landing() {
                     <p className="t-label">The board</p>
                     <a href="#board">Three columns<span>To Do, In Progress, Done</span></a>
                     <a href="#steps">Cards with detail<span>Priority, due date and a note</span></a>
-                    <a href="#steps">Moving work<span>Choose a column, no dragging</span></a>
+                    <a href="#steps">Moving work<span>Drag cards or use Move</span></a>
                   </div>
                   <div className="menu-col span-3">
                     <p className="t-label">Your account</p>
-                    <a href="#privacy">Personal boards<span>Each account sees its own</span></a>
+                    <a href="#privacy">Private and shared boards<span>You choose who has access</span></a>
                     <a href="#questions">Questions<span>The short answers</span></a>
                     <Link to="/login">Log in<span>Return to your boards</span></Link>
                   </div>
@@ -332,14 +333,14 @@ export function Landing() {
           <div className="wrap">
             <div className="hero-text">
               <div className="hero__c">
-                <h1 id="hero-h">Personal Kanban for your tasks</h1>
-                <p className="hero__lead">3 columns, cards with a priority and a due date, and one clear next step. Built for one person, not a team.</p>
+                <h1 id="hero-h">Kanban for solo and shared work</h1>
+                <p className="hero__lead">Start with a private board. Share it when you’re ready. Track tasks from To Do to Done with priorities and due dates.</p>
                 <div className="btn-row">
                   <Link className="btn btn--primary" to="/register">Start Now<Arrow /></Link>
                   <Link className="btn btn--secondary" to="/login">Log in</Link>
                 </div>
               </div>
-              <div className="hero__window ui" role="img" aria-label="The Kanban board with To Do, In Progress and Done columns.">
+              <div className="hero__window ui" role="img" aria-label="A shared Kanban board with To Do, In Progress and Done columns.">
                 <HeroBoard />
               </div>
             </div>
@@ -353,7 +354,7 @@ export function Landing() {
                 <h2 id="board-h">The whole board, one screen.</h2>
               </div>
               <div className="span-6 start-7">
-                <p className="t-lead">Every board has To Do, In Progress and Done. The count beside each column shows where the work sits, and every card keeps its priority and due date.</p>
+                <p className="t-lead">Every board has To Do, In Progress and Done. The count beside each column shows where the work sits, and cards can carry priorities and due dates.</p>
                 <p className="section-link"><a href="#steps">See how moving works<Arrow /></a></p>
               </div>
             </div>
@@ -367,13 +368,13 @@ export function Landing() {
           <div className="wrap">
             <div className="section-head">
               <h2 id="steps-h">From empty board to done in 3 steps</h2>
-              <p>No templates to learn. A board, its cards and one way to move them forward.</p>
+              <p>No templates to learn. Create a board, add cards, and move them as work progresses.</p>
             </div>
             <div className="grid steps">
               {[
                 ['1', 'Board setup', 'Start with a project, a week or a move. One board is enough.', 'board'],
-                ['2', 'Cards on the board', 'Each card takes a title, a note, a priority and a due date.', 'card'],
-                ['3', 'Moving cards on the board', 'Send a card to the next column, or move it up and down. No dragging.', 'move'],
+                ['2', 'Cards on the board', 'Give each card a title and choose its priority. Add a note or due date if you need one.', 'card'],
+                ['3', 'Moving cards on the board', 'Drag a card or use the Move controls to change its column or order.', 'move'],
               ].map(([num, title, line, panel]) => (
                 <article className="card card--row card--open m-nolift span-4" key={title}>
                   <span className="step-num">{num}</span>
@@ -391,19 +392,15 @@ export function Landing() {
           <div className="wrap">
             <div className="grid grid--top privacy">
               <div className="span-5">
-                <h2 id="privacy-h">Only your account can open your boards. No one else sees them.</h2>
-                <p className="t-lead">Every request carries the signed-in account, and the Java API checks the board&rsquo;s owner before it reads or writes. A board that is not yours returns the same 404 as one that does not exist.</p>
+                <h2 id="privacy-h">Private by default. Shared by choice.</h2>
+                <p className="t-lead">A new board is only visible to its owner. If you own a board, you can give others access to work on its cards and remove that access whenever you need to.</p>
               </div>
               <div className="span-6 start-7">
-                <div className="panel privacy-panel">
-                  <div className="ui privacy-flow" role="img" aria-label="Your browser sends a signed-in request to the Java API, which checks the owner and returns only your boards.">
-                    <div className="privacy-flow__row"><span className="privacy-flow__dot" aria-hidden="true" /><span className="privacy-flow__name">Your browser</span><span className="privacy-flow__meta">signed in</span></div>
-                    <span className="privacy-flow__line" aria-hidden="true" />
-                    <div className="privacy-flow__row"><span className="privacy-flow__dot" aria-hidden="true" /><span className="privacy-flow__name">Java API</span><span className="privacy-flow__meta">owner checked</span></div>
-                    <span className="privacy-flow__line" aria-hidden="true" />
-                    <div className="privacy-flow__row"><span className="privacy-flow__dot" aria-hidden="true" /><span className="privacy-flow__name">Your boards</span><span className="privacy-flow__meta">only yours</span></div>
-                  </div>
-                </div>
+                <dl className="privacy-access">
+                  <div className="privacy-access__row"><dt>Owner</dt><dd>Manages the board and access</dd></div>
+                  <div className="privacy-access__row"><dt>Editor</dt><dd>Manages cards</dd></div>
+                  <div className="privacy-access__row"><dt>Everyone else</dt><dd>No access</dd></div>
+                </dl>
               </div>
             </div>
           </div>
@@ -426,11 +423,11 @@ export function Landing() {
                 <div className="faq">
                   <div className="faq__item">
                     <h3>Account for the board</h3>
-                    <p>Yes. Sign up with an email and password. Your boards belong to that account.</p>
+                    <p>Yes. Create an account with an email and password or continue with Google. My boards includes boards you own and boards shared with you.</p>
                   </div>
                   <div className="faq__item">
                     <h3>Sharing a board</h3>
-                    <p>No. This is a personal board; each account sees only its own boards.</p>
+                    <p>Yes. Ask someone with a Kanban account for their sharing ID from My boards. Open Share on a board you own and add their ID. As an editor, they can add, edit, move, and delete cards. Only the owner can change board settings or manage access.</p>
                   </div>
                   <div className="faq__item">
                     <h3>The board on a phone</h3>
@@ -438,11 +435,11 @@ export function Landing() {
                   </div>
                   <div className="faq__item">
                     <h3>Deleting a board</h3>
-                    <p>The board, its columns and every card in it are deleted. The confirmation says so before you commit.</p>
+                    <p>Only the owner can delete a board. Deleting it also deletes its columns and cards for everyone who has access.</p>
                   </div>
                   <div className="faq__item">
                     <h3>Moving a board card</h3>
-                    <p>Choose the column and press Move, or use Move up and Move down. No dragging.</p>
+                    <p>Drag a card or use the Move controls to change its column or position.</p>
                   </div>
                 </div>
               </div>
@@ -467,7 +464,7 @@ export function Landing() {
             <div className="grid footer-grid">
               <div className="span-6 stack-4">
                 <Link className="nav__logo" to="/"><Mark />Kanban</Link>
-                <p className="footer__lede">A personal board for your tasks.</p>
+                <p className="footer__lede">Kanban boards for solo and shared work.</p>
               </div>
               <div className="span-3 footer__col">
                 <h3>The board</h3>

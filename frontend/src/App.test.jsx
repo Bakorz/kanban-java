@@ -12,7 +12,7 @@ function fillAuth() { fireEvent.change(screen.getByLabelText('Email (required)')
 describe('auth lifecycle and routes', () => {
   it('serves the landing page without a Preview link in its navigation', () => {
     route('/');
-    expect(screen.getByRole('heading', { name: 'Personal Kanban for your tasks', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Kanban for solo and shared work', level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Preview' })).not.toBeInTheDocument();
     const signupLinks = screen.getAllByRole('link', { name: 'Start Now', exact: true });
     expect(signupLinks).toHaveLength(4);

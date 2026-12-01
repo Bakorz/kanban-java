@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { createApi } from './api.js';
 import { useAuth } from './Auth.jsx';
 import { BoardSharingDialog, SharingIdDialog } from './Sharing.jsx';
-import { ErrorMessage, Field, Modal, Page, WorkspaceLoading, useOperation } from './ui.jsx';
+import { ErrorMessage, Field, Modal, Page, useOperation } from './ui.jsx';
 
 const RELOAD_WARNING = 'The change was saved, but the latest board could not be loaded. Use Try again to reload; do not repeat the change.';
 
@@ -189,17 +189,14 @@ function BoardCard({ board, preview }) {
 }
 
 function DashboardLoading() {
-  return <div className="dash-loading">
-    <div className="board-grid board-grid--loading" aria-hidden="true">
-      {[0, 1, 2].map((index) => <div className="board-card" key={index}>
-        <div className="board-card__preview"><PreviewSkeleton /></div>
-        <div className="board-card__body">
-          <span className="bp-skel dash-skel--title" />
-          <span className="bp-skel dash-skel--meta" />
-        </div>
-      </div>)}
-    </div>
-    <WorkspaceLoading label="Loading your boards…" />
+  return <div className="board-grid board-grid--loading" aria-hidden="true">
+    {[0, 1, 2].map((index) => <div className="board-card" key={index}>
+      <div className="board-card__preview"><PreviewSkeleton /></div>
+      <div className="board-card__body">
+        <span className="bp-skel dash-skel--title" />
+        <span className="bp-skel dash-skel--meta" />
+      </div>
+    </div>)}
   </div>;
 }
 
@@ -258,7 +255,7 @@ export function Dashboard() {
       {session?.user?.id && <button className="dash-sharing" type="button" aria-haspopup="dialog" onClick={() => setShowSharingId(true)}>Your sharing ID</button>}
     </div>
     <p className="sr-only" role="status" aria-atomic="true">{resultMessage}</p>
-    <div className="dash-results" data-ready={Boolean(resource.data)}>
+    <div className="dash-results" data-ready={Boolean(resource.data)} aria-busy={resource.loading && !resource.data}>
       <ResourceState resource={resource} loading={<DashboardLoading />}>
         {boards?.length === 0
           ? <div className="dash-empty"><span className="dash-empty__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16M15 4v16" /></svg></span><h2>No boards yet</h2><p>Create a board, or give your sharing ID to a board owner to work together.</p></div>
