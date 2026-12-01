@@ -6,7 +6,7 @@ Baseline: [PRD](<PRD.md>) · [Setup and credentials](<SETUP.md>)
 
 ## How to use this backlog
 
-This document defines task acceptance criteria, not live completion status. See [implementation progress](<PROGRESS.md>) for approved scope, completed foundation work, remaining gates, and verification results. The existing Spring Boot repository remains unchanged.
+The task tables define acceptance criteria; the status review below records completion against those criteria. See [implementation progress](<PROGRESS.md>) for verification evidence and remaining live-environment gates. The existing Spring Boot repository remains unchanged.
 
 Complete phases in dependency order. UI work can run against fixtures while backend work proceeds, but fixture-only behavior never counts as an integrated feature.
 
@@ -163,18 +163,41 @@ Re-run affected release tests after any enhancement. Sharing, invitations, assig
 - **Before end-to-end tests:** two disposable test users with different UUIDs, plus permission to create/delete only synthetic application data.
 - **Before deployment:** target/domain, secret provisioning method, and explicit permission for deployment actions. No hosting root password is needed in chat.
 
+## Status review — 2026-11-19
+
+**Evidence:** CI verifies the implementation against isolated fixtures. The owner confirmed the core local demo on 2026-11-19 and the remaining live forgot/reset password check on 2026-11-30. This is owner-reported acceptance, not an independent rerun or a production release.
+
+| Status | Tasks | Evidence or remaining work |
+|---|---|---|
+| Done | T01–T04 | Scope and destination recorded; owner confirmed the development environment, credential safety and private configuration checks. |
+| Done | T05–T09 | Repository, pinned stack, React routes, Servlet/health and CI/test foundation implemented; see [progress](<PROGRESS.md>) and component guides. |
+| Done | T11, T14 | Reviewed migrations and isolated PostgreSQL fixtures/tests exist; live application of SQL is not implied. |
+| Done on demo target | T10, T20, T32 | The owner confirmed the original email/password journeys on the local demo, including live recovery on 2026-11-30. Google OAuth acceptance is tracked separately under AUTH-04. |
+| Done on demo target | T12, T13 | Owner confirmed schema, grants, exposure settings and restricted runtime connection. |
+| Done | T15–T19, T21 | Java infrastructure, auth provider and API client covered by isolated tests; owner confirmed live sign-in and saved board on the demo machine. |
+| Done | T22–T25 | Shared UI patterns and board CRUD are implemented; component, HTTP and browser tests are recorded in [progress](<PROGRESS.md>). |
+| Done on demo target | T26 | Owner confirmed two-user privacy and persistence after restart. |
+| Done | T27–T31 | Card CRUD, ordering, concurrency and rollback covered by isolated tests. |
+| Done for local demo | T33–T36 | Owner confirmed usability, security, setup and packaging checks on the selected machine. No public deployment is implied. |
+| Done for local demo | T37 | Owner accepted the local demo and subsequently confirmed live password recovery. |
+| Done (fixture-tested) | E01 | Mouse/touch drag, keyboard/button alternatives, canonical move response and failure behavior implemented; browser tests exercise drag and rejected moves. Live acceptance remains separate. |
+| Partial | E02, E03 | Dashboard board-name/description search and visual polish exist; board card-title search, priority and due-date filters are not established. |
+
 ## Completion checklist
 
-- [ ] Scope and destination approved.
-- [ ] Exposed credentials resolved.
-- [ ] Safe development configuration available.
-- [ ] Version matrix and build commands documented.
-- [ ] Migrations and runtime grants verified.
-- [ ] Auth and token verification tested.
-- [ ] Boards complete and isolated per user.
-- [ ] Cards and ordering complete with transaction tests.
-- [ ] Core frontend usable by keyboard and at mobile widths.
-- [ ] Two-user end-to-end tests pass.
-- [ ] Demo deployment/package verified.
-- [ ] Documentation and secret scan complete.
-- [ ] Owner accepts the release.
+- [x] Scope and destination approved; development environment and credential safety checked.
+- [x] Version matrix, build commands and setup reviewed on the demo machine.
+- [x] Development migrations, restricted grants and runtime connection checked.
+- [x] Live sign-in, board CRUD, two-user isolation and restart persistence checked.
+- [x] Cards and ordering implemented with isolated transaction tests.
+- [x] Keyboard/mobile, failure-state and secret/artifact review completed for the local demo.
+- [x] Local demo package accepted.
+- [x] Live forgot/reset password acceptance confirmed by the owner on 2026-11-30.
+
+## Next sprint backlog
+
+AUTH-03 closes the sole carryover from the local demo. Google sign-in and shared boards extend the personal-board MVP.
+
+- [x] **AUTH-03 — Verify forgot/reset password.** The owner confirmed the [live password recovery check](<LOCAL-DEMO.md#7-verify-live-password-recovery-auth-03>) on 2026-11-30.
+- [ ] **AUTH-04 — Add Sign in with Google.** Implemented with Supabase OAuth and covered by mocked desktop/mobile tests, including cancellation and retry. [Development provider setup and live acceptance](<LOCAL-DEMO.md#8-enable-and-verify-google-sign-in-auth-04>) remain open: sign in, reopen a saved board after logging in again, sign out, and confirm email/password still works.
+- [ ] **BOARD-04 — Support multi-user boards.** First agree how owners add and remove members and which actions members may take. Then implement membership and enforce permissions in Java for boards and their cards. Verify that two authorized users can work on the same board and see each other's saved changes after reload; a non-member or removed member cannot read or change it, even with a known board or card ID. Existing personal boards stay private unless shared.
