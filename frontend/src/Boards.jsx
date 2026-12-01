@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { createApi } from './api.js';
 import { useAuth } from './Auth.jsx';
+import { BoardSharingDialog, SharingIdDialog } from './Sharing.jsx';
 import { ErrorMessage, Field, Modal, Page, WorkspaceLoading, useOperation } from './ui.jsx';
 
 const RELOAD_WARNING = 'The change was saved, but the latest board could not be loaded. Use Try again to reload; do not repeat the change.';
@@ -166,14 +167,14 @@ function BoardCard({ board, preview }) {
       <div className="board-card__body">
         <h2 className="board-card__title">{board.name}</h2>
         <p className="board-card__meta" aria-hidden="true">
-          <span>{!preview ? 'Loading tasks' : preview.error ? 'Preview unavailable' : taskCountText(total)}</span>
+          <span>{board.role === 'EDITOR' && <><span className="board-card__shared">Shared</span> · </>}{!preview ? 'Loading tasks' : preview.error ? 'Preview unavailable' : taskCountText(total)}</span>
           {preview && !preview.error && total > 0 && <span className="board-card__meter">
             {TONE_ORDER.filter((tone) => counts[tone]).map((tone) => <span className={`board-card__seg board-card__seg--${tone}`} style={{ flexGrow: counts[tone] }} key={tone} />)}
           </span>}
         </p>
       </div>
     </Link>
-    <span className="sr-only" id={`board-summary-${board.id}`}>{previewSummary(preview)}</span>
+    <span className="sr-only" id={`board-summary-${board.id}`}>{board.role === 'EDITOR' ? 'Shared with you. ' : ''}{previewSummary(preview)}</span>
   </li>;
 }
 
@@ -193,6 +194,8 @@ function DashboardLoading() {
 }
 
 export function Dashboard() {
+  const { session } = useAuth();
+  const [showSharingId, setShowSharingId] = useState(false);
   const resource = useResource('/api/boards');
   const boards = resource.data?.boards;
   const previews = useBoardPreviews(boards);
@@ -236,21 +239,25 @@ export function Dashboard() {
       <PlusIcon />New board
     </button>
   }>
-    <div className="dash-search" role="search">
-      <label className="sr-only" htmlFor={searchId}>Search boards</label>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.6" cy="8.6" r="5.6" /><path d="m13 13 4.2 4.2" /></svg>
-      <input id={searchId} name="q" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search boards" autoComplete="off" />
+    <div className="dash-tools">
+      <div className="dash-search" role="search">
+        <label className="sr-only" htmlFor={searchId}>Search boards</label>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.6" cy="8.6" r="5.6" /><path d="m13 13 4.2 4.2" /></svg>
+        <input id={searchId} name="q" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search boards" autoComplete="off" />
+      </div>
+      {session?.user?.id && <button className="dash-sharing" type="button" aria-haspopup="dialog" onClick={() => setShowSharingId(true)}>Your sharing ID</button>}
     </div>
     <p className="sr-only" role="status" aria-atomic="true">{resultMessage}</p>
     <div className="dash-results" data-ready={Boolean(resource.data)}>
       <ResourceState resource={resource} loading={<DashboardLoading />}>
         {boards?.length === 0
-          ? <div className="dash-empty"><span className="dash-empty__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16M15 4v16" /></svg></span><h2>No boards yet</h2><p>Use New board to create your first board.</p></div>
+          ? <div className="dash-empty"><span className="dash-empty__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16M15 4v16" /></svg></span><h2>No boards yet</h2><p>Create a board, or give your sharing ID to a board owner to work together.</p></div>
           : filteredBoards.length === 0
             ? <div className="dash-empty"><span className="dash-empty__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg></span><h2>No boards match</h2><p>Nothing matches “{query}”. Try another search.</p></div>
             : <ul className="board-grid" role="list">{filteredBoards.map((board) => <BoardCard board={board} preview={previews[board.id]} key={board.id} />)}</ul>}
       </ResourceState>
     </div>
+    {showSharingId && <SharingIdDialog sharingId={session.user.id} onClose={() => setShowSharingId(false)} />}
     {creating && <Modal labelledBy="dash-create-board-title" onClose={closeCreate}>
       <BoardForm headingId="dash-create-board-title" onBusy={setFormBusy} onCancel={closeCreate} onSave={async (payload) => {
         await resource.api('/api/boards', { method: 'POST', body: payload });
@@ -508,6 +515,7 @@ export function Board() {
   const { boardId } = useParams();
   const resource = useResource(`/api/boards/${encodeURIComponent(boardId)}`);
   const [cardEditing, setCardEditing] = useState(null);
+  const [sharingBoard, setSharingBoard] = useState(false);
   const [editingBoard, setEditingBoard] = useState(false);
   const [deletingBoard, setDeletingBoard] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
@@ -527,6 +535,13 @@ export function Board() {
     setMovedHandle(null);
   }, [busy, movedHandle]);
 
+  async function checkBoardAccess(error) {
+    if (error.status !== 404) return;
+    // The card may have been deleted by another editor, or access may have changed.
+    setCardEditing(null);
+    await resource.load().catch(() => {});
+  }
+
   function saveDrop(cardId, title, targetColumnId, columnName, newPosition) {
     const handleId = `move-card-${cardId}`;
     const restoreHandle = document.activeElement?.id === handleId;
@@ -541,6 +556,7 @@ export function Board() {
         setStatus(`Moved “${title}” to ${columnName}, position ${newPosition + 1}.`);
       } catch (error) {
         setStatus('');
+        await checkBoardAccess(error);
         throw new Error(`Couldn’t move the card. ${error.message}`);
       }
     });
@@ -554,30 +570,40 @@ export function Board() {
 
   async function mutate(path, options, message) {
     setStatus('');
-    await resource.api(path, options);
+    try { await resource.api(path, options); }
+    catch (error) {
+      await checkBoardAccess(error);
+      if (error.status === 404) setStatus('The card change was not saved.');
+      throw error;
+    }
     setCardEditing(null);
     setFormBusy(false);
     try { await resource.load(); setStatus(message); }
     catch { setStatus(RELOAD_WARNING); }
   }
 
-  const actions = board ? <>
+  const isOwner = board?.role === 'OWNER';
+  const actions = isOwner ? <>
+    <button type="button" className="board-share" aria-haspopup="dialog" disabled={busy} onClick={() => setSharingBoard(true)}>Share</button>
     <button type="button" className="board-iconbtn" aria-label="Edit board" title="Edit board" disabled={busy} onClick={() => setEditingBoard(true)}><PencilIcon /></button>
     <button type="button" className="board-iconbtn board-iconbtn--danger" aria-label="Delete board" title="Delete board" disabled={busy} onClick={() => setDeletingBoard(true)}><TrashIcon /></button>
   </> : null;
 
   return <Page title={board?.name || 'Board'} className="board-main" back={{ to: '/dashboard', label: 'All boards' }} actions={actions}>
+    {board?.role === 'EDITOR' && <p className="board-shared-label">Shared with you <span>· Editor</span></p>}
     {board?.description && <p className="board-description preserve-text">{board.description}</p>}
-    <ErrorMessage error={dragMove.error} />
-    <ResourceState resource={resource} loading={<BoardSkeleton />}>
+    {board && <ErrorMessage error={dragMove.error} />}
+    {resource.error?.status === 404 ? <p className="board-description">This board is unavailable. It may have been deleted or no longer be shared with you.</p> :
+      <ResourceState resource={resource} loading={<BoardSkeleton />}>
       {board && (columns.length
         ? <BoardColumns columns={columns} busy={busy} onDrop={saveDrop}
           onAdd={(column) => setCardEditing({ column })}
           onEdit={(column, card, index, moveFirst) => setCardEditing({ column, card, index, moveFirst })} />
         : <p className="board-empty">This board has no columns.</p>)}
-    </ResourceState>
+    </ResourceState>}
     <p className={`board-toast${status ? ' is-visible' : ''}`} role="status" aria-label="Board activity" aria-live="polite" aria-atomic="true">{status}</p>
-    {editingBoard && board && <Modal labelledBy="board-edit-title" panelClassName="board-modal" onClose={() => { if (!formBusy) setEditingBoard(false); }}>
+    {sharingBoard && isOwner && <BoardSharingDialog api={resource.api} board={board} onClose={() => setSharingBoard(false)} />}
+    {editingBoard && isOwner && <Modal labelledBy="board-edit-title" panelClassName="board-modal" onClose={() => { if (!formBusy) setEditingBoard(false); }}>
       <BoardForm headingId="board-edit-title" board={board} onBusy={setFormBusy} onCancel={() => setEditingBoard(false)} onSave={async (body) => {
         await resource.api(`/api/boards/${board.id}`, { method: 'PUT', body });
         setEditingBoard(false);
@@ -585,7 +611,7 @@ export function Board() {
         catch { setStatus(RELOAD_WARNING); }
       }} />
     </Modal>}
-    {deletingBoard && board && <Modal labelledBy="board-delete-title" panelClassName="board-modal" onClose={() => { if (!boardDelete.pending) setDeletingBoard(false); }}>
+    {deletingBoard && isOwner && <Modal labelledBy="board-delete-title" panelClassName="board-modal" onClose={() => { if (!boardDelete.pending) setDeletingBoard(false); }}>
       <h2 id="board-delete-title" className="modal-title">Delete board?</h2>
       <p className="modal-copy">Delete “{board.name}”? All columns and cards in this board will also be deleted. This cannot be undone.</p>
       <ErrorMessage error={boardDelete.error} />

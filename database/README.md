@@ -1,15 +1,13 @@
 # Database drafts — owner review required
 
-**Status: draft migrations; not applied to Supabase.** These files implement the
-schema portion of T11 and propose T12 grants. Local fixture tests are not proof of
-Supabase dashboard settings, live runtime connectivity, or application authorization.
+Apply only reviewed migrations to the selected development project. Isolated
+PostgreSQL fixtures verify the schema and runtime grants, not hosted Supabase settings.
 
 ## Owner execution (development project only)
 
 1. Confirm the target is the dedicated development project and the data-retention
-   policy is acceptable. Obtain explicit migration approval. Do not run against an
-   existing `kanban` schema: these intentionally non-idempotent files fail instead
-   of silently adopting unknown tables or overwriting data.
+   policy is acceptable. Obtain explicit migration approval. For an existing `kanban` schema, check
+   `kanban.schema_migrations` and apply only the next missing, reviewed migration.
 2. Review [001_initial_schema.sql](<migrations/001_initial_schema.sql>) against the
    [PRD](<../docs/PRD.md#7-erd-and-data-rules>). Use the Supabase SQL Editor or a
    separate elevated migration connection. `auth.users(id)` must already exist;
@@ -17,26 +15,31 @@ Supabase dashboard settings, live runtime connectivity, or application authoriza
 3. Run the complete 001 file once. Each migration uses one transaction. On any
    error, stop, inspect the error, and roll back the session before retrying; do
    not continue with the next file. No destructive reset/down migration is supplied.
-4. Optionally review and run [002_runtime_role.sql](<migrations/002_runtime_role.sql>)
+4. Review and run [002_runtime_role.sql](<migrations/002_runtime_role.sql>)
    with authority to create roles and grant privileges. It creates deterministic
    `kanban_runtime` as **NOLOGIN**, not a working password account. It intentionally
    fails if that cluster-wide role already exists. Do not drop/adopt an existing
    role without auditing its memberships, ownership, and privileges.
-5. In Supabase Data API settings, ensure **`kanban` is not in Exposed schemas**.
+5. Apply [003_board_members.sql](<migrations/003_board_members.sql>) after 001 and
+   002. On a development project already at 002, **apply only 003** before running
+   the BOARD-04 app. It creates an empty membership table with restricted grants;
+   existing boards, cards, and ownership are unchanged. No new credentials or
+   Supabase Auth settings are needed.
+6. In Supabase Data API settings, ensure **`kanban` is not in Exposed schemas**.
    SQL does not change this dashboard setting. Do not add it to make browser
    requests work: React uses Supabase Auth only; all board/card data goes through Java.
-6. Only after approval, configure LOGIN and a generated password for
+7. Only after approval, configure LOGIN and a generated password for
    `kanban_runtime` using your trusted private database administration method.
    Do not paste the password into chat, Git, shared SQL history, or the frontend.
    Configure the backend privately with the actual connection endpoint, correct
    direct/pooler username, TLS CA verification, and finite pool/query timeouts.
    Database CONNECT is normally inherited from PUBLIC on the target database;
    if hardened off, the owner must grant CONNECT only to the selected database.
-7. Run [verify_configuration.sql](<verify_configuration.sql>) using the migration
+8. Run [verify_configuration.sql](<verify_configuration.sql>) using the migration
    authority and review the non-sensitive results. Test runtime connectivity
    separately when the Java connection pool is implemented. Leave migration
    authority credentials out of the running application.
-8. Record migration versions and execution date. The local
+9. Record migration versions and execution date. The local
    `kanban.schema_migrations` table records committed file versions; it is not
    an automatic runner/checksum system. Do not reapply or edit an already-applied
    migration; add a newly numbered reviewed file instead.
@@ -73,13 +76,13 @@ Supabase dashboard settings, live runtime connectivity, or application authoriza
 ### Shared transaction and ordering protocol
 
 1. Begin JDBC transaction on one connection (`autoCommit=false`).
-2. Resolve the owning board and lock it with an ownership predicate:
-   `SELECT id FROM kanban.boards WHERE id=? AND owner_id=? FOR UPDATE`.
-   Owner UUID comes only from the verified token. For a card/column request,
-   resolve its parent then lock; reread/recheck existence and owner under the lock.
-   No row/missing ownership match means generic 404.
-3. Every create/delete/move/board-delete uses that **same board-row lock first**.
-   Read fresh ordered children after locking. Reject cross-board destinations.
+2. Resolve the board and lock its row. Membership changes and board management
+   require the verified owner. Card changes allow the owner or an editor. For a
+   card/column request, re-read the resource and its access after acquiring the
+   lock; inaccessible resources return generic 404.
+3. Card writes, board changes, and editor grants/revocations use that **same
+   board-row lock first**. Read fresh ordered children after locking. Reject
+   cross-board destinations, even when the caller can access both boards.
 4. Before reorder, issue
    `SET CONSTRAINTS kanban.cards_column_position_key DEFERRED` on that connection.
    Update source/destination and moved row; compact deletion gaps. Same-column
@@ -112,7 +115,7 @@ python3 database/verify-local.py
 ```
 
 The script pins the PostgreSQL image by digest, creates a unique network-disabled
-container, checks readiness within 45 seconds, runs all four SQL files, and verifies
+container, checks readiness within 60 seconds, runs all five SQL files, and verifies
 the container ID plus ownership label before removing only that container. It has
 passed locally; it never reads application environment files or contacts Supabase.
 
@@ -142,7 +145,7 @@ The repeatable script pins `postgres:17.7-alpine` by digest. The manual example
 above uses a tag for readability; prefer the script for recorded test evidence.
 
 Without Docker, use a separately provisioned empty local PostgreSQL 17+ instance,
-create `kanban_schema_test`, then run the same four files through `psql` with
+create `kanban_schema_test`, then run the same five files through `psql` with
 `ON_ERROR_STOP=1`. That requires local create-role/schema privileges and must not
 be pointed at Supabase. If neither local option is available, treat these as
 unexecuted drafts pending a real PostgreSQL test, not as tests that passed.

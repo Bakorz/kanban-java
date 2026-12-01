@@ -185,19 +185,24 @@ Re-run affected release tests after any enhancement. Sharing, invitations, assig
 
 ## Completion checklist
 
-- [x] Scope and destination approved; development environment and credential safety checked.
-- [x] Version matrix, build commands and setup reviewed on the demo machine.
-- [x] Development migrations, restricted grants and runtime connection checked.
-- [x] Live sign-in, board CRUD, two-user isolation and restart persistence checked.
-- [x] Cards and ordering implemented with isolated transaction tests.
-- [x] Keyboard/mobile, failure-state and secret/artifact review completed for the local demo.
-- [x] Local demo package accepted.
-- [x] Live forgot/reset password acceptance confirmed by the owner on 2026-11-30.
+- [ ] Scope and destination approved.
+- [ ] Exposed credentials resolved.
+- [ ] Safe development configuration available.
+- [ ] Version matrix and build commands documented.
+- [ ] Migrations and runtime grants verified.
+- [ ] Auth and token verification tested.
+- [ ] Boards complete and isolated per user.
+- [ ] Cards and ordering complete with transaction tests.
+- [ ] Core frontend usable by keyboard and at mobile widths.
+- [ ] Two-user end-to-end tests pass.
+- [ ] Demo deployment/package verified.
+- [ ] Documentation and secret scan complete.
+- [ ] Owner accepts the release.
 
-## Next sprint backlog
+## Next sprint: collaboration
 
-AUTH-03 closes the sole carryover from the local demo. Google sign-in and shared boards extend the personal-board MVP.
-
-- [x] **AUTH-03 — Verify forgot/reset password.** The owner confirmed the [live password recovery check](<LOCAL-DEMO.md#7-verify-live-password-recovery-auth-03>) on 2026-11-30.
-- [ ] **AUTH-04 — Add Sign in with Google.** Implemented with Supabase OAuth and covered by mocked desktop/mobile tests, including cancellation and retry. [Development provider setup and live acceptance](<LOCAL-DEMO.md#8-enable-and-verify-google-sign-in-auth-04>) remain open: sign in, reopen a saved board after logging in again, sign out, and confirm email/password still works.
-- [ ] **BOARD-04 — Support multi-user boards.** First agree how owners add and remove members and which actions members may take. Then implement membership and enforce permissions in Java for boards and their cards. Verify that two authorized users can work on the same board and see each other's saved changes after reload; a non-member or removed member cannot read or change it, even with a known board or card ID. Existing personal boards stay private unless shared.
+- [ ] **BOARD-04 — Support multi-user boards.** The owner approved existing-account
+  sharing by ID. Only the owner manages the board and membership; editors manage
+  cards. Implementation and isolated authorization tests are in place.
+  [Development migration and two-account acceptance](<LOCAL-DEMO.md#7-enable-and-verify-shared-boards-board-04>)
+  remain open. Existing boards stay private until explicitly shared.

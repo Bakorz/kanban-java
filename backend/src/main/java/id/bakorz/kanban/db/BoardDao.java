@@ -10,15 +10,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Parameterized board/column SQL. Ownership predicates are always included. */
+/** Parameterized board/column SQL. Caller-facing lookups enforce board access. */
 public final class BoardDao {
-    public List<Board> list(Connection connection, UUID owner) throws SQLException {
-        try (var statement = connection.prepareStatement(
-                "SELECT id, name, description, created_at, updated_at FROM kanban.boards WHERE owner_id = ? ORDER BY updated_at DESC, id")) {
-            statement.setObject(1, owner);
+    private static final String ACCESS_JOIN = " LEFT JOIN kanban.board_members m ON m.board_id = b.id AND m.user_id = ? ";
+    private static final String ACCESS_FIELDS = "SELECT b.id, b.name, b.description, b.created_at, b.updated_at, m.user_id IS NOT NULL ";
+
+    public List<Board> list(Connection connection, UUID user) throws SQLException {
+        try (var statement = connection.prepareStatement(ACCESS_FIELDS + "FROM kanban.boards b" + ACCESS_JOIN
+                + "WHERE b.owner_id = ? OR m.user_id IS NOT NULL ORDER BY b.updated_at DESC, b.id")) {
+            statement.setObject(1, user);
+            statement.setObject(2, user);
             try (var rows = statement.executeQuery()) {
                 var boards = new ArrayList<Board>();
-                while (rows.next()) boards.add(board(rows));
+                while (rows.next()) boards.add(board(rows, rows.getBoolean(6) ? Board.Role.EDITOR : Board.Role.OWNER));
                 return boards;
             }
         }
@@ -32,19 +36,51 @@ public final class BoardDao {
             statement.setString(3, description);
             try (var rows = statement.executeQuery()) {
                 rows.next();
-                return board(rows);
+                return board(rows, Board.Role.OWNER);
             }
         }
     }
 
-    public Optional<Board> findOwned(Connection connection, UUID boardId, UUID owner) throws SQLException {
-        try (var statement = connection.prepareStatement(
-                "SELECT id, name, description, created_at, updated_at FROM kanban.boards WHERE id = ? AND owner_id = ?")) {
-            statement.setObject(1, boardId);
-            statement.setObject(2, owner);
+    public Optional<Board> findAccessible(Connection connection, UUID boardId, UUID user) throws SQLException {
+        try (var statement = connection.prepareStatement(ACCESS_FIELDS + "FROM kanban.boards b" + ACCESS_JOIN
+                + "WHERE b.id = ? AND (b.owner_id = ? OR m.user_id IS NOT NULL)")) {
+            statement.setObject(1, user);
+            statement.setObject(2, boardId);
+            statement.setObject(3, user);
             try (var rows = statement.executeQuery()) {
-                return rows.next() ? Optional.of(board(rows)) : Optional.empty();
+                if (!rows.next()) return Optional.empty();
+                return Optional.of(board(rows, rows.getBoolean(6) ? Board.Role.EDITOR : Board.Role.OWNER));
             }
+        }
+    }
+
+    public List<UUID> members(Connection connection, UUID boardId) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "SELECT user_id FROM kanban.board_members WHERE board_id = ? ORDER BY user_id")) {
+            statement.setObject(1, boardId);
+            try (var rows = statement.executeQuery()) {
+                var members = new ArrayList<UUID>();
+                while (rows.next()) members.add(rows.getObject(1, UUID.class));
+                return members;
+            }
+        }
+    }
+
+    public void addMember(Connection connection, UUID boardId, UUID member) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "INSERT INTO kanban.board_members (board_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING")) {
+            statement.setObject(1, boardId);
+            statement.setObject(2, member);
+            statement.executeUpdate();
+        }
+    }
+
+    public void removeMember(Connection connection, UUID boardId, UUID member) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "DELETE FROM kanban.board_members WHERE board_id = ? AND user_id = ?")) {
+            statement.setObject(1, boardId);
+            statement.setObject(2, member);
+            statement.executeUpdate();
         }
     }
 
@@ -55,7 +91,7 @@ public final class BoardDao {
             statement.setObject(1, boardId);
             statement.setObject(2, owner);
             try (var rows = statement.executeQuery()) {
-                return rows.next() ? Optional.of(board(rows)) : Optional.empty();
+                return rows.next() ? Optional.of(board(rows, Board.Role.OWNER)) : Optional.empty();
             }
         }
     }
@@ -70,7 +106,7 @@ public final class BoardDao {
             statement.setObject(3, boardId);
             statement.setObject(4, owner);
             try (var rows = statement.executeQuery()) {
-                return rows.next() ? Optional.of(board(rows)) : Optional.empty();
+                return rows.next() ? Optional.of(board(rows, Board.Role.OWNER)) : Optional.empty();
             }
         }
     }
@@ -119,8 +155,8 @@ public final class BoardDao {
         }
     }
 
-    private static Board board(ResultSet rows) throws SQLException {
+    private static Board board(ResultSet rows, Board.Role role) throws SQLException {
         return new Board(rows.getObject("id", UUID.class), rows.getString("name"), rows.getString("description"),
-                rows.getTimestamp("created_at").toInstant(), rows.getTimestamp("updated_at").toInstant());
+                rows.getTimestamp("created_at").toInstant(), rows.getTimestamp("updated_at").toInstant(), role);
     }
 }

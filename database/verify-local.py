@@ -49,6 +49,7 @@ try:
         "-f", "/work/tests/bootstrap.sql",
         "-f", "/work/migrations/001_initial_schema.sql",
         "-f", "/work/migrations/002_runtime_role.sql",
+        "-f", "/work/migrations/003_board_members.sql",
         "-f", "/work/tests/verify.sql",
     )
     print("PASS: isolated PostgreSQL schema, grants, ordering constraints and cascades")

@@ -96,6 +96,8 @@ protected requests remain 401. No Java session is created.
 | `GET /api/boards/{id}` | 200 `{board,columns:[{cards:[...]}]}` |
 | `PUT /api/boards/{id}` | 200 `{board}` |
 | `DELETE /api/boards/{id}` | 204, empty body |
+| `GET`, `POST /api/boards/{id}/members` | 200 `{members:[...]}`; POST takes `sharingId` |
+| `DELETE /api/boards/{id}/members/{sharingId}` | 200 `{members:[...]}` |
 | `POST /api/columns/{id}/cards` | 201 `{card}` |
 | `PUT /api/cards/{id}` | 200 `{card}` |
 | `DELETE /api/cards/{id}` | 204, empty body |
@@ -118,11 +120,12 @@ Container/proxy rejections before application dispatch remain the host's respons
 
 ## Transaction and consistency protocol
 
-Every mutation acquires the owning board row lock before child writes, including board
-delete (before cascading). Card lookup **re-reads current location after acquiring the board
-lock**; joined pre-wait snapshots cannot corrupt a subsequent delete/move. Ownership is
-checked through card → column → board and inaccessible resources return generic 404;
-owned cross-board moves return 400. Card writes explicitly touch board recency.
+Board and card mutations acquire the affected board row lock before writing,
+including membership changes and board deletion. Card lookup re-reads current
+location **and access** after acquiring the lock, so a queued editor write cannot
+use a revoked grant. Both owners and editors can manage cards. Only the owner
+can manage the board and its membership. Inaccessible resources return generic
+404; moves between two accessible boards return 400. Card writes touch recency.
 
 Services own one connection/transaction; DAOs use parameters and never commit. Reorders and
 delete compaction defer the named uniqueness constraint, restore dense zero-based positions,

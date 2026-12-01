@@ -45,14 +45,15 @@ Use the Supabase SQL Editor as owner, in order:
 
 1. `database/migrations/001_initial_schema.sql`
 2. `database/migrations/002_runtime_role.sql`
-3. `database/verify_configuration.sql` (read only)
+3. `database/migrations/003_board_members.sql`
+4. `database/verify_configuration.sql` (read only)
 
 Stop at the first error. Do not run the local test bootstrap on Supabase. Do not
 rerun a committed migration or drop an existing schema/role to make it pass.
 The runtime role is NOLOGIN until you provision login/password privately.
 
 Expected checks: browser roles lack schema access; runtime role has limited app
-DML, no schema CREATE/auth table reads; RLS is enabled on app tables; both migration
+DML, no schema CREATE/auth table reads; RLS is enabled on app tables; all three migration
 versions exist. Local tests cannot establish dashboard exposure settings.
 
 ## 4. Configure secrets only on your computer
@@ -141,27 +142,30 @@ There is no public deployment. Vite is a development server, not a production ho
 Production promotion is a separate develop-to-main pull request after owner
 acceptance. No deployment or production promotion is implied by this local guide.
 
-## 7. Verify live password recovery (AUTH-03)
 
-Use the development Supabase project already configured in the frontend. No database migrations, Java changes, or service-role key are needed for this check.
+## 7. Enable and verify shared boards (BOARD-04)
 
-1. In [Supabase Auth → URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration), verify the development Site URL is `http://localhost:5173` and add the exact redirect `http://localhost:5173/reset-password` if missing. Keep the existing `/auth/callback` entry. If your demo uses another origin, allow its exact `/reset-password` URL and use that origin for the whole test.
-2. In [Auth → Email Templates](https://supabase.com/dashboard/project/_/auth/templates), leave the default **Reset password** template in place, or check that the link in a customized template uses `{{ .ConfirmationURL }}`. A bare link to `/reset-password` is not a recovery link. There is no need to change the email-confirmation setting for this test.
-3. Choose a disposable email/password account with an inbox you control. With [Supabase's default sender](https://supabase.com/docs/guides/auth/auth-smtp), the inbox address must be on the project's organization team, and sending is currently limited to two Auth emails per hour per project. For a non-team test address, use [custom SMTP](https://supabase.com/dashboard/project/_/auth/smtp); configure the verified sender and SMTP credentials privately in Supabase and disable link tracking at the email provider.
-4. Start the app on your machine, sign out, and open `http://localhost:5173/forgot-password`. Submit the test account email once. Check inbox and spam. Open the newest recovery email link on the **same machine, browser profile and app origin** that requested it: the browser holds the PKCE verifier. Do not switch from `localhost` to `127.0.0.1` or use an in-app browser on your phone. Do not refresh the reset page before submitting; if you already consumed the link and lost the form, request a fresh one.
-5. On **Choose a new Kanban password**, set a different password. After the success message, return to your boards and sign out. Verify the old password fails and the new one signs in to the same account.
+On the development project you already set up, confirm migrations 001 and 002
+are recorded, then run only [003_board_members.sql](<../database/migrations/003_board_members.sql>)
+in the Supabase SQL Editor. Run the read-only [configuration checks](<../database/verify_configuration.sql>).
+Expect `003_board_members`, RLS on `board_members`, no browser-role grants, and
+runtime SELECT/INSERT/DELETE but not UPDATE on memberships. Keep `kanban` out
+of the Data API’s Exposed schemas. No provider changes, secrets, or new accounts
+are needed for rollout. Restart the Java and Vite processes with the BOARD-04 code.
 
-If no email arrives, the app's neutral message does not confirm delivery. Check the project's Auth logs and SMTP delivery logs (if applicable) for recipient restrictions, rate limits, or provider errors before resending. If the link lands on the home page, recheck the exact redirect allowlist. If it expires immediately, check for email link scanning or rewriting and retry with a fresh link. Record only which step passed or failed and a sanitized error code; never share the reset link, credentials, or raw Auth logs.
+1. Use two separate browsers/profiles with different disposable accounts. Create a
+   board as A. As B, reload My boards and confirm the board is absent; visiting
+   its URL should show “This board is unavailable.”
+2. As B, open **My boards → Your sharing ID** and copy it. As A, open the board,
+   then **Share**, paste B’s ID, and select **Add editor**.
+3. Reload My boards as B. Open the board marked **Shared**. B should see card
+   controls but no Share, Edit board, or Delete board. Create/edit/move a card as
+   B and reload as A to see the saved work. Make another change as A, then reload
+   as B. This is persisted collaboration, not live synchronization.
+4. As A, remove B using **Share → Remove → Remove access**. B’s saved work stays.
+   Reload as B: the board disappears from My boards and its old URL no longer
+   works. If B still has a card editor open when A removes them, its next save
+   must fail and the board must become unavailable in that view.
 
-## 8. Enable and verify Google sign-in (AUTH-04)
-
-Use the existing hosted development Supabase project and the same localhost origin. There are two distinct redirect addresses: **Google returns to Supabase**, then **Supabase returns to Kanban**.
-
-1. In [Supabase Auth → Providers → Google](https://supabase.com/dashboard/project/_/auth/providers?provider=Google), copy the displayed **Callback URL** (`https://<project-ref>.supabase.co/auth/v1/callback` for a standard hosted project).
-2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), configure Branding and Audience. For an external app in Testing, add your Google test account under **Audience → Test users**. In **Data Access**, use only `openid`, `userinfo.email`, and `userinfo.profile`.
-3. In **Clients**, create a **Web application** OAuth client. Add `http://localhost:5173` as the authorized JavaScript origin and the **Supabase callback from step 1** as the authorized redirect URI. Do not enter Kanban's `/auth/callback` as Google's redirect URI.
-4. Back in Supabase, enable **Google** and save the OAuth **Client ID** and **Client Secret** there. Leave nonce validation enabled. Do not put the secret in a frontend environment variable, Java config, Git, or chat.
-5. In [Supabase Auth → URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration), confirm `http://localhost:5173/auth/callback` is allowed. Keep the `/reset-password` entry and keep email/password enabled. No SQL migration, new frontend environment variable, or Java change is required.
-6. From the signed-out app, try **Sign in with Google**. If the provider offers a cancel option, cancel once and verify you can return to login and retry without being signed in. Complete sign-in, create a synthetic board, and log out. Sign in again with the same Google account and reopen that board. Separately verify email/password with a different disposable account. Supabase can link identities with the same verified email, so use different addresses when checking account isolation.
-
-A Google `redirect_uri_mismatch` points to the callback in step 3. If Supabase returns you to the home page instead of the auth callback, check its redirect allowlist and the app's exact origin. See [Supabase's Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Share only a sanitized error code if a step fails.
+Use only disposable test data. Do not upload tokens, credentials, or real sharing
+IDs in test evidence. Hosted development acceptance is separate from the local fixtures.

@@ -21,7 +21,7 @@ A personal Kanban application for a university Java web project.
 ```text
 React ── authentication ──> Supabase Auth
 React ── JSON + access token ──> Java API on Tomcat
-Java  ── token verification, ownership checks, business rules
+Java  ── token verification, board access checks, business rules
 Java  ── JDBC ──> Supabase PostgreSQL
 ```
 
@@ -34,6 +34,12 @@ All board and card operations go through Java. Supabase Auth handles accounts an
 - Card creation, editing, deletion, priority, due dates, and movement.
 - Persistent data, server-side ownership checks, and transactional ordering.
 - Accessible non-drag controls; drag-and-drop is optional after core correctness.
+
+## Board sharing
+
+Owners can add existing users as editors by sharing ID. Editors can manage cards,
+not board settings or access. Boards start private; saved card changes appear to
+other authorized users after reload. See the [development setup and acceptance steps](<docs/LOCAL-DEMO.md#7-enable-and-verify-shared-boards-board-04>).
 
 ## Repository layout
 

@@ -9,8 +9,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Parameterized card SQL. Ownership is resolved through card -> column -> board. */
+/** Parameterized card SQL. Access is resolved through card -> column -> board. */
 public final class CardDao {
+    private static final String BOARD_ACCESS = " AND (b.owner_id = ? OR EXISTS (SELECT 1 FROM kanban.board_members m"
+            + " WHERE m.board_id = b.id AND m.user_id = ?))";
     public List<Card> forBoard(Connection connection, UUID boardId) throws SQLException {
         try (var statement = connection.prepareStatement(
                 "SELECT c.id, c.column_id, c.title, c.description, c.priority, c.due_date, c.position, "
@@ -45,44 +47,46 @@ public final class CardDao {
         }
     }
 
-    public Optional<Card> update(Connection connection, UUID cardId, UUID owner, String title, String description,
+    public Optional<Card> update(Connection connection, UUID cardId, UUID user, String title, String description,
                                  String priority, java.time.LocalDate dueDate) throws SQLException {
         try (var statement = connection.prepareStatement(
                 "UPDATE kanban.cards c SET title = ?, description = ?, priority = ?, due_date = ? "
                         + "FROM kanban.board_columns bc JOIN kanban.boards b ON b.id = bc.board_id "
-                        + "WHERE c.id = ? AND c.column_id = bc.id AND b.owner_id = ? "
+                        + "WHERE c.id = ? AND c.column_id = bc.id" + BOARD_ACCESS + " "
                         + "RETURNING c.id, c.column_id, c.title, c.description, c.priority, c.due_date, c.position, c.created_at, c.updated_at")) {
             statement.setString(1, title);
             statement.setString(2, description);
             statement.setString(3, priority);
             statement.setObject(4, dueDate);
             statement.setObject(5, cardId);
-            statement.setObject(6, owner);
+            statement.setObject(6, user);
+            statement.setObject(7, user);
             try (var rows = statement.executeQuery()) {
                 return rows.next() ? Optional.of(card(rows)) : Optional.empty();
             }
         }
     }
 
-    /** Lock first, then re-read: a joined card row may be stale after waiting on the board lock. */
-    public Optional<CardLocation> lockLocation(Connection connection, UUID cardId, UUID owner) throws SQLException {
-        Optional<CardLocation> locked = location(connection, cardId, owner, true);
+    /** Re-read location and access after locking: both may be stale after waiting for a concurrent writer. */
+    public Optional<CardLocation> lockLocation(Connection connection, UUID cardId, UUID user) throws SQLException {
+        Optional<CardLocation> locked = location(connection, cardId, user, true);
         if (locked.isEmpty()) return Optional.empty();
-        Optional<CardLocation> current = location(connection, cardId, owner, false);
+        Optional<CardLocation> current = location(connection, cardId, user, false);
         if (current.isPresent() && !current.get().boardId().equals(locked.get().boardId())) {
             throw new SQLException("Card board changed outside the mutation protocol");
         }
         return current;
     }
 
-    private Optional<CardLocation> location(Connection connection, UUID cardId, UUID owner, boolean lock) throws SQLException {
+    private Optional<CardLocation> location(Connection connection, UUID cardId, UUID user, boolean lock) throws SQLException {
         try (var statement = connection.prepareStatement(
                 "SELECT b.id AS board_id, bc.id AS column_id, c.position FROM kanban.cards c "
                         + "JOIN kanban.board_columns bc ON bc.id = c.column_id "
                         + "JOIN kanban.boards b ON b.id = bc.board_id "
-                        + "WHERE c.id = ? AND b.owner_id = ?" + (lock ? " FOR UPDATE OF b" : ""))) {
+                        + "WHERE c.id = ?" + BOARD_ACCESS + (lock ? " FOR UPDATE OF b" : ""))) {
             statement.setObject(1, cardId);
-            statement.setObject(2, owner);
+            statement.setObject(2, user);
+            statement.setObject(3, user);
             try (var rows = statement.executeQuery()) {
                 return rows.next() ? Optional.of(new CardLocation(rows.getObject("board_id", UUID.class),
                         rows.getObject("column_id", UUID.class), rows.getInt("position"))) : Optional.empty();
@@ -91,24 +95,26 @@ public final class CardDao {
     }
 
     /** Locks the board that owns a column; used by card creation. */
-    public Optional<UUID> lockBoardForColumn(Connection connection, UUID columnId, UUID owner) throws SQLException {
+    public Optional<UUID> lockBoardForColumn(Connection connection, UUID columnId, UUID user) throws SQLException {
         try (var statement = connection.prepareStatement(
                 "SELECT b.id FROM kanban.board_columns bc JOIN kanban.boards b ON b.id = bc.board_id "
-                        + "WHERE bc.id = ? AND b.owner_id = ? FOR UPDATE OF b")) {
+                        + "WHERE bc.id = ?" + BOARD_ACCESS + " FOR UPDATE OF b")) {
             statement.setObject(1, columnId);
-            statement.setObject(2, owner);
+            statement.setObject(2, user);
+            statement.setObject(3, user);
             try (var rows = statement.executeQuery()) {
                 return rows.next() ? Optional.of(rows.getObject("id", UUID.class)) : Optional.empty();
             }
         }
     }
 
-    public Optional<UUID> boardForColumn(Connection connection, UUID columnId, UUID owner) throws SQLException {
+    public Optional<UUID> boardForColumn(Connection connection, UUID columnId, UUID user) throws SQLException {
         try (var statement = connection.prepareStatement(
                 "SELECT b.id FROM kanban.board_columns bc JOIN kanban.boards b ON b.id = bc.board_id "
-                        + "WHERE bc.id = ? AND b.owner_id = ?")) {
+                        + "WHERE bc.id = ?" + BOARD_ACCESS)) {
             statement.setObject(1, columnId);
-            statement.setObject(2, owner);
+            statement.setObject(2, user);
+            statement.setObject(3, user);
             try (var rows = statement.executeQuery()) {
                 return rows.next() ? Optional.of(rows.getObject("id", UUID.class)) : Optional.empty();
             }
@@ -127,12 +133,13 @@ public final class CardDao {
         }
     }
 
-    public boolean deleteOwned(Connection connection, UUID cardId, UUID owner) throws SQLException {
+    public boolean deleteAccessible(Connection connection, UUID cardId, UUID user) throws SQLException {
         try (var statement = connection.prepareStatement(
                 "DELETE FROM kanban.cards c USING kanban.board_columns bc, kanban.boards b "
-                        + "WHERE c.id = ? AND c.column_id = bc.id AND b.id = bc.board_id AND b.owner_id = ?")) {
+                        + "WHERE c.id = ? AND c.column_id = bc.id AND b.id = bc.board_id" + BOARD_ACCESS)) {
             statement.setObject(1, cardId);
-            statement.setObject(2, owner);
+            statement.setObject(2, user);
+            statement.setObject(3, user);
             return statement.executeUpdate() == 1;
         }
     }

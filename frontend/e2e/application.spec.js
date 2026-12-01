@@ -280,7 +280,7 @@ test('SDK login board/card CRUD keyboard moves null clearing and logout', async 
     const body = request.postDataJSON();
     if (method !== 'GET') mutations.push({ path, method, body });
     if (path === '/api/boards' && method === 'GET') return route.fulfill({ json: { boards } });
-    if (path === '/api/boards' && method === 'POST') { boards = [{ id: 'board1', ...body }]; return route.fulfill({ status: 201, json: { board: boards[0] } }); }
+    if (path === '/api/boards' && method === 'POST') { boards = [{ id: 'board1', role: 'OWNER', ...body }]; return route.fulfill({ status: 201, json: { board: boards[0] } }); }
     if (path === '/api/boards/board1' && method === 'GET') return route.fulfill({ json: detail() });
     if (path === '/api/boards/board1' && method === 'PUT') { boards[0] = { ...boards[0], ...body }; return route.fulfill({ json: { board: boards[0] } }); }
     if (path === '/api/boards/board1' && method === 'DELETE') { boards = []; return route.fulfill({ status: 204 }); }

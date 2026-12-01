@@ -244,8 +244,8 @@ sequenceDiagram
     alt Missing or invalid authentication
         Java-->>React: 401 JSON error
     else Valid authentication
-        Java->>DB: SELECT boards WHERE owner_id = verified UUID
-        DB-->>Java: Owned boards
+        Java->>DB: Select boards owned by or shared with verified UUID
+        DB-->>Java: Accessible boards
         Java-->>React: 200 JSON
         React-->>User: Dashboard
     end
@@ -259,6 +259,8 @@ Application tables live in a dedicated `kanban` schema that is not exposed by th
 erDiagram
     AUTH_USERS ||--o{ BOARDS : owns
     BOARDS ||--o{ BOARD_COLUMNS : contains
+    BOARDS ||--o{ BOARD_MEMBERS : grants
+    AUTH_USERS ||--o{ BOARD_MEMBERS : edits
     BOARD_COLUMNS ||--o{ CARDS : contains
     AUTH_USERS {
         uuid id PK
@@ -270,6 +272,10 @@ erDiagram
         text description
         timestamptz created_at
         timestamptz updated_at
+    }
+    BOARD_MEMBERS {
+        uuid board_id PK, FK
+        uuid user_id PK, FK
     }
     BOARD_COLUMNS {
         uuid id PK
@@ -296,7 +302,7 @@ erDiagram
 - UUID primary keys and NOT NULL required fields.
 - Board owner FK references `auth.users(id)` only; no passwords or auth-token copies in application tables.
 - Board → column → card foreign keys use ON DELETE CASCADE.
-- Default account-deletion policy: delete owned personal boards if an auth user is administratively removed. Account deletion has no MVP UI. Revisit this policy before adding collaboration.
+- Deleting an auth user administratively removes their owned boards (including shared ones) and their editor grants on other users’ boards. Cards they edited on other boards remain. Account deletion has no app UI.
 - Board names/card titles have nonblank and length checks consistent with API validation.
 - Priority has a CHECK constraint; position has a nonnegative CHECK constraint.
 - Unique `(board_id, position)` for columns and `(column_id, position)` for cards. Card ordering constraints should be deferrable so a valid reorder can pass through temporary collisions within one transaction.
@@ -320,7 +326,7 @@ flowchart TD
     B -- Yes --> D{Input shape valid?}
     D -- No --> E[400 JSON error]
     D -- Yes --> F[Begin transaction and lock owning board]
-    F --> G{Resources exist and user owns board?}
+    F --> G{Resources exist and caller is owner or editor?}
     G -- No --> H[Rollback; generic 404]
     G -- Yes --> I{Same board and valid destination index?}
     I -- No --> J[Rollback; 400]
@@ -337,11 +343,13 @@ All endpoints below require authentication. `{id}` notation describes the contra
 
 | Method | Endpoint | Result |
 |---|---|---|
-| GET | `/api/boards` | 200: owned board summaries |
+| GET | `/api/boards` | 200: owned and shared board summaries |
 | POST | `/api/boards` | 201: board with three initial columns |
 | GET | `/api/boards/{id}` | 200: board, ordered columns, ordered cards |
 | PUT | `/api/boards/{id}` | 200: updated board details |
 | DELETE | `/api/boards/{id}` | 204: no body |
+| GET, POST | `/api/boards/{id}/members` | Owner only: list editors, or add an editor by sharing ID |
+| DELETE | `/api/boards/{id}/members/{sharingId}` | Owner only: revoke an editor grant |
 | POST | `/api/columns/{id}/cards` | 201: created card |
 | PUT | `/api/cards/{id}` | 200: updated card |
 | DELETE | `/api/cards/{id}` | 204: no body |
