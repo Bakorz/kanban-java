@@ -9,6 +9,7 @@ import id.bakorz.kanban.model.Card;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.util.List;
+import java.util.UUID;
 
 /** Jackson-generated JSON only, so user text is always escaped. No raw HTML or JSON concatenation. */
 public final class ApiJson {
@@ -49,6 +50,14 @@ public final class ApiJson {
         });
     }
 
+    public static String members(List<UUID> members) throws IOException {
+        return object(generator -> {
+            generator.writeArrayFieldStart("members");
+            for (UUID member : members) generator.writeString(member.toString());
+            generator.writeEndArray();
+        });
+    }
+
     public static String card(Card card) throws IOException {
         return object(generator -> {
             generator.writeFieldName("card");
@@ -69,6 +78,7 @@ public final class ApiJson {
         generator.writeStartObject();
         generator.writeStringField("id", board.id().toString());
         generator.writeStringField("name", board.name());
+        generator.writeStringField("role", board.role().name());
         generator.writeStringField("description", board.description());
         generator.writeStringField("createdAt", board.createdAt().toString());
         generator.writeStringField("updatedAt", board.updatedAt().toString());

@@ -95,3 +95,17 @@ A health success checks Java liveness only, never database/auth readiness.
 
 All implementation uses work branches → develop; main promotion and deployment
 require separate owner approval. A pull request or passing health check is not a release.
+
+## BOARD-04 — Shared boards
+
+- The owner approved sharing with existing users by sharing ID. Editors can read
+  the board and create, edit, move, or delete its cards; only the owner can change
+  the board or manage access. There is no public link, email lookup, or real-time sync.
+- The restricted JDBC integration verifies access and persistence for both roles,
+  generic denials for non-members and removed editors, and revocation while card
+  writes are queued on the board lock. Isolated schema/grants verification passed.
+- Local verification: 45 Java tests, 53 React tests, and the frontend production
+  build passed. Desktop and mobile Chromium exercised the sharing flow against
+  real Java and disposable PostgreSQL using synthetic Auth identities.
+- [Migration 003 and live acceptance](<LOCAL-DEMO.md#7-enable-and-verify-shared-boards-board-04>)
+  are still pending on the hosted development project. No live data or settings changed.

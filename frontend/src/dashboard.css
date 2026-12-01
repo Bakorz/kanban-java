@@ -452,3 +452,15 @@
   .board-card__preview { block-size: 156px; }
   .board-card__body { padding: 0.9rem 1rem 1rem; }
 }
+
+/* Keep the sharing ID next to search without moving New board off its title row. */
+.dash-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+.dash-tools .dash-search { flex: 1 1 14rem; margin-block-end: 0; }
+.dash-tools + .sr-only + .dash-results { margin-block-start: 1rem; }
+.board-card__shared { color: var(--accent); font-weight: 650; }

@@ -27,33 +27,34 @@ public final class CardService {
         this.boardService = boardService;
     }
 
-    public Card create(UUID owner, UUID columnId, String title, String description, String priority, LocalDate dueDate)
+    public Card create(UUID user, UUID columnId, String title, String description, String priority, LocalDate dueDate)
             throws SQLException, ServiceException {
         return transaction.write(connection -> {
-            UUID boardId = cards.lockBoardForColumn(connection, columnId, owner).orElseThrow(ServiceException::notFound);
-            cards.boardForColumn(connection, columnId, owner).orElseThrow(ServiceException::notFound);
+            UUID boardId = cards.lockBoardForColumn(connection, columnId, user).orElseThrow(ServiceException::notFound);
+            // A membership accepted by the locking query may have been revoked while it waited.
+            cards.boardForColumn(connection, columnId, user).orElseThrow(ServiceException::notFound);
             Card created = cards.create(connection, columnId, title, description, priority, dueDate);
             boards.touch(connection, boardId);
             return created;
         });
     }
 
-    public Card update(UUID owner, UUID cardId, String title, String description, String priority, LocalDate dueDate)
+    public Card update(UUID user, UUID cardId, String title, String description, String priority, LocalDate dueDate)
             throws SQLException, ServiceException {
         return transaction.write(connection -> {
-            var location = cards.lockLocation(connection, cardId, owner).orElseThrow(ServiceException::notFound);
-            Card updated = cards.update(connection, cardId, owner, title, description, priority, dueDate)
+            var location = cards.lockLocation(connection, cardId, user).orElseThrow(ServiceException::notFound);
+            Card updated = cards.update(connection, cardId, user, title, description, priority, dueDate)
                     .orElseThrow(ServiceException::notFound);
             boards.touch(connection, location.boardId());
             return updated;
         });
     }
 
-    public void delete(UUID owner, UUID cardId) throws SQLException, ServiceException {
+    public void delete(UUID user, UUID cardId) throws SQLException, ServiceException {
         transaction.write(connection -> {
-            var location = cards.lockLocation(connection, cardId, owner).orElseThrow(ServiceException::notFound);
+            var location = cards.lockLocation(connection, cardId, user).orElseThrow(ServiceException::notFound);
             cards.deferPositionConstraint(connection);
-            if (!cards.deleteOwned(connection, cardId, owner)) throw ServiceException.notFound();
+            if (!cards.deleteAccessible(connection, cardId, user)) throw ServiceException.notFound();
             cards.compactAfterDelete(connection, location.columnId(), location.position());
             cards.enforcePositionConstraint(connection);
             boards.touch(connection, location.boardId());
@@ -61,11 +62,11 @@ public final class CardService {
         });
     }
 
-    public BoardDetail move(UUID owner, UUID cardId, UUID targetColumnId, int newPosition)
+    public BoardDetail move(UUID user, UUID cardId, UUID targetColumnId, int newPosition)
             throws SQLException, ServiceException {
         return transaction.write(connection -> {
-            var location = cards.lockLocation(connection, cardId, owner).orElseThrow(ServiceException::notFound);
-            UUID targetBoard = cards.boardForColumn(connection, targetColumnId, owner).orElseThrow(ServiceException::notFound);
+            var location = cards.lockLocation(connection, cardId, user).orElseThrow(ServiceException::notFound);
+            UUID targetBoard = cards.boardForColumn(connection, targetColumnId, user).orElseThrow(ServiceException::notFound);
             if (!targetBoard.equals(location.boardId())) throw ServiceException.invalid("Cards can only move within their board.");
             boolean sameColumn = location.columnId().equals(targetColumnId);
             List<UUID> source = cards.orderedIds(connection, location.columnId());
@@ -87,7 +88,7 @@ public final class CardService {
             }
             cards.enforcePositionConstraint(connection);
             boards.touch(connection, location.boardId());
-            Board board = boards.findOwned(connection, location.boardId(), owner).orElseThrow(ServiceException::notFound);
+            Board board = boards.findAccessible(connection, location.boardId(), user).orElseThrow(ServiceException::notFound);
             return boardService.snapshot(connection, board);
         });
     }

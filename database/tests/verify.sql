@@ -21,7 +21,7 @@ CREATE FUNCTION pg_temp.assert_true(ok boolean, label text) RETURNS void LANGUAG
 BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'Assertion failed: %', label; END IF; END;
 $$;
 
-SELECT pg_temp.assert_true((SELECT count(*) = 2 FROM kanban.schema_migrations), 'migration history');
+SELECT pg_temp.assert_true((SELECT count(*) = 3 FROM kanban.schema_migrations), 'migration history');
 SELECT pg_temp.assert_true((SELECT NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb
     AND NOT rolcreaterole AND NOT rolinherit AND NOT rolreplication AND NOT rolbypassrls
     FROM pg_roles WHERE rolname = 'kanban_runtime'), 'restricted NOLOGIN role');
@@ -31,9 +31,12 @@ SELECT pg_temp.assert_true(NOT has_schema_privilege('kanban_runtime','kanban','C
     AND NOT has_table_privilege('kanban_runtime','auth.users','SELECT')
     AND NOT has_table_privilege('kanban_runtime','kanban.schema_migrations','SELECT')
     AND NOT has_table_privilege('kanban_runtime','kanban.board_columns','UPDATE')
-    AND NOT has_table_privilege('kanban_runtime','kanban.board_columns','DELETE'), 'runtime least privilege');
-SELECT pg_temp.assert_true((SELECT count(*) = 3 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='kanban' AND c.relname IN ('boards','board_columns','cards') AND c.relrowsecurity), 'RLS enabled');
+    AND NOT has_table_privilege('kanban_runtime','kanban.board_columns','DELETE')
+    AND NOT has_table_privilege('kanban_runtime','kanban.board_members','UPDATE')
+    AND NOT has_table_privilege('anon','kanban.board_members','SELECT')
+    AND NOT has_table_privilege('authenticated','kanban.board_members','SELECT'), 'runtime least privilege');
+SELECT pg_temp.assert_true((SELECT count(*) = 4 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='kanban' AND c.relname IN ('boards','board_columns','cards','board_members') AND c.relrowsecurity), 'RLS enabled');
 SELECT pg_temp.assert_true((SELECT condeferrable AND NOT condeferred FROM pg_constraint
     WHERE conrelid='kanban.cards'::regclass AND conname='cards_column_position_key'), 'ordering deferrable');
 
@@ -42,6 +45,14 @@ SET LOCAL ROLE kanban_runtime;
 INSERT INTO kanban.boards(id,owner_id,name,description) VALUES
     ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Board A',NULL),
     ('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','Board B',NULL);
+SELECT pg_temp.assert_true((SELECT count(*)=0 FROM kanban.board_members), 'boards start private');
+INSERT INTO kanban.board_members VALUES
+    ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'),
+    ('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001');
+SELECT pg_temp.expect_rejected($q$INSERT INTO kanban.board_members VALUES ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002')$q$);
+SELECT pg_temp.expect_rejected($q$INSERT INTO kanban.board_members VALUES ('10000000-0000-4000-8000-000000000001','ffffffff-ffff-4fff-8fff-ffffffffffff')$q$);
+DELETE FROM kanban.board_members WHERE board_id='10000000-0000-4000-8000-000000000002';
+INSERT INTO kanban.board_members VALUES ('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001');
 INSERT INTO kanban.board_columns(id,board_id,name,position) VALUES
     ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','To Do',0),
     ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','In Progress',1),
@@ -91,6 +102,9 @@ DELETE FROM kanban.boards WHERE id='10000000-0000-4000-8000-000000000001';
 RESET ROLE;
 SELECT pg_temp.assert_true((SELECT count(*)=0 FROM kanban.cards), 'board cascade cards');
 SELECT pg_temp.assert_true((SELECT count(*)=1 FROM kanban.board_columns), 'other board preserved');
+SELECT pg_temp.assert_true((SELECT count(*)=1 FROM kanban.board_members), 'board deletion removes only its grants');
+DELETE FROM auth.users WHERE id='00000000-0000-4000-8000-000000000001';
+SELECT pg_temp.assert_true((SELECT count(*)=0 FROM kanban.board_members) AND (SELECT count(*)=1 FROM kanban.boards), 'editor account deletion removes its grants, not other boards');
 DELETE FROM auth.users WHERE id='00000000-0000-4000-8000-000000000002';
 SELECT pg_temp.assert_true((SELECT count(*)=0 FROM kanban.boards) AND (SELECT count(*)=0 FROM kanban.board_columns), 'auth deletion cascades');
 SET LOCAL ROLE anon;

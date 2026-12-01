@@ -178,3 +178,11 @@ Re-run affected release tests after any enhancement. Sharing, invitations, assig
 - [ ] Demo deployment/package verified.
 - [ ] Documentation and secret scan complete.
 - [ ] Owner accepts the release.
+
+## Next sprint: collaboration
+
+- [ ] **BOARD-04 — Support multi-user boards.** The owner approved existing-account
+  sharing by ID. Only the owner manages the board and membership; editors manage
+  cards. Implementation and isolated authorization tests are in place.
+  [Development migration and two-account acceptance](<LOCAL-DEMO.md#7-enable-and-verify-shared-boards-board-04>)
+  remain open. Existing boards stay private until explicitly shared.

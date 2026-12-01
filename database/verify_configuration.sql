@@ -1,5 +1,5 @@
 -- READ ONLY, owner-run after approved migrations. No tokens/passwords or user data.
--- Expected: two migration versions; false browser access; false runtime DDL/auth access;
+-- Expected: three migration versions; false browser access; false runtime DDL/auth access;
 -- runtime role remains NOLOGIN until the owner privately provisions it.
 SELECT version, applied_at FROM kanban.schema_migrations ORDER BY version;
 SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolinherit, rolreplication, rolbypassrls
@@ -8,6 +8,10 @@ SELECT r.role_name, has_schema_privilege(r.role_name, 'kanban', 'USAGE') AS sche
        has_schema_privilege(r.role_name, 'kanban', 'CREATE') AS schema_create,
        has_table_privilege(r.role_name, 'kanban.boards', 'SELECT') AS boards_select,
        has_table_privilege(r.role_name, 'kanban.cards', 'INSERT') AS cards_insert,
+       has_table_privilege(r.role_name, 'kanban.board_members', 'SELECT') AS members_select,
+       has_table_privilege(r.role_name, 'kanban.board_members', 'INSERT') AS members_insert,
+       has_table_privilege(r.role_name, 'kanban.board_members', 'DELETE') AS members_delete,
+       has_table_privilege(r.role_name, 'kanban.board_members', 'UPDATE') AS members_update,
        has_table_privilege(r.role_name, 'auth.users', 'SELECT') AS auth_users_select
 FROM (VALUES ('anon'), ('authenticated'), ('kanban_runtime')) AS r(role_name);
 SELECT schemaname, tablename, policyname, roles, cmd, qual, with_check

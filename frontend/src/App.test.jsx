@@ -176,9 +176,35 @@ describe('board and card operations', () => {
     expect(newBoard).toHaveFocus();
     expect(document.body.style.overflow).toBe('');
   });
+  it('shows editor tools but clears the board when a save finds access revoked', async () => {
+    const { client } = mockAuth(testSession);
+    let revoked = false;
+    const fetcher = vi.fn(async (path, { method }) => {
+      if (method === 'PUT' && path === '/api/cards/c1') revoked = true;
+      if (revoked) return reply({ error: { code: 'NOT_FOUND', message: 'Not found.' } }, 404);
+      return reply({ board: { id: 'b1', name: 'Shared project', role: 'EDITOR' }, columns: [
+        { id: 'todo', name: 'To Do', cards: [{ id: 'c1', title: 'Persisted card' }] },
+      ] });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    route('/boards/b1', client);
+    expect(await screen.findByText(/Shared with you/)).toBeInTheDocument();
+    for (const name of ['Share', 'Edit board', 'Delete board']) {
+      expect(screen.queryByRole('button', { name, exact: true })).not.toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Edit card Persisted card' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Edit card Persisted card' }));
+    expect(await screen.findByText(/This board is unavailable/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Shared project' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Persisted card' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.map(([path, { method }]) => [path, method])).toEqual([
+      ['/api/boards/b1', 'GET'], ['/api/cards/c1', 'PUT'], ['/api/boards/b1', 'GET'],
+    ]);
+  });
   it('opens the card editor in a focused modal and restores focus when dismissed', async () => {
     const { client } = mockAuth(testSession);
-    vi.stubGlobal('fetch', vi.fn(async () => reply({ board: { id: 'b1', name: 'Work' }, columns: [
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ board: { id: 'b1', name: 'Work', role: 'OWNER' }, columns: [
       { id: 'todo', name: 'To Do', cards: [{ id: 'c1', title: 'First task', priority: 'HIGH', dueDate: '2026-11-21' }] },
     ] })));
     route('/boards/b1', client);
@@ -197,7 +223,7 @@ describe('board and card operations', () => {
   });
   it('locks other controls while saving and displays server field errors without a fake save', async () => {
     const { client } = mockAuth(testSession); let resolve;
-    vi.stubGlobal('fetch', vi.fn(async (_path, options) => options.method === 'GET' ? reply({ board: { id: 'b1', name: 'Work' }, columns: [{ id: 'todo', name: 'To Do', cards: [] }] }) : new Promise((r) => { resolve = r; })));
+    vi.stubGlobal('fetch', vi.fn(async (_path, options) => options.method === 'GET' ? reply({ board: { id: 'b1', name: 'Work', role: 'OWNER' }, columns: [{ id: 'todo', name: 'To Do', cards: [] }] }) : new Promise((r) => { resolve = r; })));
     route('/boards/b1', client); await screen.findByRole('heading', { name: 'Work', level: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Add card to To Do' }));
     const title = screen.getByLabelText('Title (required)');
@@ -216,7 +242,7 @@ describe('board and card operations', () => {
     const fetcher = vi.fn(async (_path, options) => {
       if (options.method === 'POST') return reply({ card: { id: 'new' } }, 201);
       if (++reads === 2) return reply({ error: { message: 'Reload unavailable' } }, 503);
-      return reply({ board: { id: 'b1', name: 'Work' }, columns: [{ id: 'todo', name: 'To Do', cards: [] }] });
+      return reply({ board: { id: 'b1', name: 'Work', role: 'OWNER' }, columns: [{ id: 'todo', name: 'To Do', cards: [] }] });
     });
     vi.stubGlobal('fetch', fetcher); route('/boards/b1', client);
     await screen.findByRole('heading', { name: 'Work', level: 1 }); fireEvent.click(screen.getByRole('button', { name: 'Add card to To Do' }));
@@ -230,7 +256,7 @@ describe('board and card operations', () => {
   it('creates, edits with null clears, moves and deletes canonical cards', async () => {
     const { client } = mockAuth(testSession);
     let cards = []; const requests = [];
-    const detail = () => ({ board: { id: 'b1', name: 'Work', description: null }, columns: [{ id: 'todo', name: 'To Do', cards: cards.filter((c) => c.columnId === 'todo') }, { id: 'done', name: 'Done', cards: cards.filter((c) => c.columnId === 'done') }] });
+    const detail = () => ({ board: { id: 'b1', name: 'Work', role: 'OWNER', description: null }, columns: [{ id: 'todo', name: 'To Do', cards: cards.filter((c) => c.columnId === 'todo') }, { id: 'done', name: 'Done', cards: cards.filter((c) => c.columnId === 'done') }] });
     vi.stubGlobal('fetch', vi.fn(async (path, options) => {
       const body = options.body && JSON.parse(options.body); requests.push([path, options.method, body]);
       if (options.method === 'GET') return reply(detail());

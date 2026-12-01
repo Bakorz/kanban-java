@@ -93,7 +93,10 @@ class CrudIntegrationTest {
         return client.send(req.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
     private static JsonNode ok(String method, String path, String body, int status) throws Exception {
-        var res = http(method, path, body, tokenA, body == null ? null : "application/json");
+        return okAs(method, path, body, status, tokenA);
+    }
+    private static JsonNode okAs(String method, String path, String body, int status, String token) throws Exception {
+        var res = http(method, path, body, token, body == null ? null : "application/json");
         assertEquals(status, res.statusCode(), res.body());
         assertEquals("no-store", res.headers().firstValue("Cache-Control").orElseThrow());
         if (status == 204) { assertEquals("", res.body()); return null; }
@@ -151,6 +154,101 @@ class CrudIntegrationTest {
         try (var connection = postgres.database.connection(); var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT (SELECT count(*) FROM kanban.board_columns), (SELECT count(*) FROM kanban.cards)")) {
             assertTrue(rows.next()); assertEquals(0, rows.getInt(1)); assertEquals(0, rows.getInt(2));
         }
+    }
+
+    @Test void sharingAllowsCardCrudButNeverBoardOrMembershipAdministration() throws Exception {
+        var shared = board();
+        var privateBoard = board();
+        var editorBoard = boards.create(B, "Editor’s own board", null);
+        String path = "/api/boards/" + shared.board().id();
+        String members = path + "/members";
+        String body = "{\"sharingId\":\"" + B + "\"}";
+        String source = "/api/columns/" + shared.columns().getFirst().id() + "/cards";
+        String target = shared.columns().get(1).id().toString();
+        String card = "/api/cards/" + card(shared.columns().getFirst().id()).id();
+        assertNoBoardAccess(tokenB, path, source, card, target);
+        assertEquals(0, ok("GET", members, null, 200).get("members").size());
+        assertEquals(401, http("GET", members, null, null, null).statusCode());
+        assertEquals(400, http("POST", members, "{\"sharingId\":\"" + A + "\"}", tokenA, "application/json").statusCode());
+        assertEquals(400, http("DELETE", members + "/" + A, null, tokenA, null).statusCode());
+        assertEquals(400, http("POST", members, "{\"sharingId\":\"oops\"}", tokenA, "application/json").statusCode());
+        assertEquals(400, http("POST", members, "{\"sharingId\":\"" + B + "\",\"role\":\"OWNER\"}", tokenA, "application/json").statusCode());
+        var unknown = http("POST", members, "{\"sharingId\":\"ffffffff-ffff-4fff-8fff-ffffffffffff\"}", tokenA, "application/json");
+        assertEquals(404, unknown.statusCode());
+        assertEquals("MEMBER_NOT_FOUND", JSON.readTree(unknown.body()).at("/error/code").asText());
+        assertEquals(B.toString(), ok("POST", members, body, 200).at("/members/0").asText());
+        assertEquals(1, ok("POST", members, body, 200).get("members").size());
+        assertEquals("OWNER", ok("GET", path, null, 200).at("/board/role").asText());
+        assertEquals("EDITOR", okAs("GET", path, null, 200, tokenB).at("/board/role").asText());
+        var list = okAs("GET", "/api/boards", null, 200, tokenB).get("boards");
+        var roles = new HashMap<String, String>();
+        list.forEach(board -> roles.put(board.get("id").asText(), board.get("role").asText()));
+        assertEquals(Map.of(shared.board().id().toString(), "EDITOR", editorBoard.board().id().toString(), "OWNER"), roles);
+        assertEquals(404, http("PUT", path, "{\"name\":\"Renamed\"}", tokenB, "application/json").statusCode());
+        assertEquals(404, http("DELETE", path, null, tokenB, null).statusCode());
+        assertEquals(404, http("GET", members, null, tokenB, null).statusCode());
+        assertEquals(404, http("POST", members, body, tokenB, "application/json").statusCode());
+        assertEquals(404, http("DELETE", members + "/" + B, null, tokenB, null).statusCode());
+        assertEquals(404, http("GET", "/api/boards/" + privateBoard.board().id(), null, tokenB, null).statusCode());
+        String editorCard = okAs("POST", source, "{\"title\":\"Added by editor\"}", 201, tokenB).at("/card/id").asText();
+        assertEquals(editorCard, ok("GET", path, null, 200).at("/columns/0/cards/1/id").asText());
+        okAs("PUT", card, "{\"title\":\"Saved by editor\",\"priority\":\"HIGH\"}", 200, tokenB);
+        var moved = okAs("POST", card + "/move", moveTo(target), 200, tokenB);
+        assertEquals("EDITOR", moved.at("/board/role").asText());
+        assertEquals("Saved by editor", ok("GET", path, null, 200).at("/columns/1/cards/0/title").asText());
+        assertEquals(404, http("POST", card + "/move", moveTo(privateBoard.columns().getFirst().id().toString()), tokenB, "application/json").statusCode());
+        assertEquals(400, http("POST", card + "/move", moveTo(editorBoard.columns().getFirst().id().toString()), tokenB, "application/json").statusCode());
+        okAs("DELETE", "/api/cards/" + editorCard, null, 204, tokenB);
+        assertEquals(0, ok("GET", path, null, 200).at("/columns/0/cards").size());
+        assertEquals(0, ok("DELETE", members + "/" + B, null, 200).get("members").size());
+        assertEquals(0, ok("DELETE", members + "/" + B, null, 200).get("members").size());
+        assertNoBoardAccess(tokenB, path, source, card, target);
+        assertEquals(1, okAs("GET", "/api/boards", null, 200, tokenB).get("boards").size());
+        assertEquals("Saved by editor", ok("GET", path, null, 200).at("/columns/1/cards/0/title").asText());
+    }
+
+    @Test void queuedCardWritesRecheckAccessAfterRevocationCommits() throws Exception {
+        var detail = board();
+        UUID boardId = detail.board().id(), source = detail.columns().getFirst().id(), target = detail.columns().get(1).id();
+        Card existing = card(source);
+        boards.addMember(A, boardId, B);
+        var before = boards.detail(A, boardId);
+        try (var executor = Executors.newFixedThreadPool(2); var lock = postgres.database.connection();
+             var monitor = postgres.adminConnection(); var waiters = monitor.prepareStatement(
+                     "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'SELECT b.id%FOR UPDATE OF b'")) {
+            lock.setAutoCommit(false);
+            new BoardDao().lockOwned(lock, boardId, A).orElseThrow();
+            // Both start while the grant is still visible, then block on this transaction's board lock.
+            var create = executor.submit(() -> cards.create(B, source, "Not saved", null, "LOW", null));
+            var move = executor.submit(() -> cards.move(B, existing.id(), target, 0));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            int blocked;
+            do {
+                try (var rows = waiters.executeQuery()) { rows.next(); blocked = rows.getInt(1); }
+                if (blocked < 2) Thread.sleep(15);
+            } while (blocked < 2 && System.nanoTime() < deadline);
+            assertEquals(2, blocked, "both editor operations must be waiting before revocation");
+            new BoardDao().removeMember(lock, boardId, B);
+            lock.commit();
+            for (var future : List.of(create, move)) {
+                var failure = assertThrows(ExecutionException.class, () -> future.get(5, TimeUnit.SECONDS));
+                assertEquals(404, assertInstanceOf(ServiceException.class, failure.getCause()).status());
+            }
+        }
+        assertEquals(before, boards.detail(A, boardId));
+    }
+
+    private static String moveTo(String column) {
+        return "{\"targetColumnId\":\"" + column + "\",\"newPosition\":0}";
+    }
+
+    private static void assertNoBoardAccess(String token, String board, String column, String card, String target) throws Exception {
+        assertEquals(404, http("GET", board, null, token, null).statusCode());
+        assertEquals(404, http("GET", board + "/members", null, token, null).statusCode());
+        assertEquals(404, http("POST", column, "{\"title\":\"Denied\"}", token, "application/json").statusCode());
+        assertEquals(404, http("PUT", card, "{\"title\":\"Denied\",\"priority\":\"LOW\"}", token, "application/json").statusCode());
+        assertEquals(404, http("POST", card + "/move", moveTo(target), token, "application/json").statusCode());
+        assertEquals(404, http("DELETE", card, null, token, null).statusCode());
     }
 
     @Test void httpStrictValidationRoutesAndAuthentication() throws Exception {
@@ -281,7 +379,7 @@ class CrudIntegrationTest {
         var firstRead = new CountDownLatch(1); var changed = new CountDownLatch(1);
         try (var executor = Executors.newSingleThreadExecutor()) {
             var snapshot = executor.submit(() -> tx.read(connection -> {
-                var board = new BoardDao().findOwned(connection, id, A).orElseThrow();
+                var board = new BoardDao().findAccessible(connection, id, A).orElseThrow();
                 firstRead.countDown();
                 try { assertTrue(changed.await(10, TimeUnit.SECONDS)); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); throw new IllegalStateException(); }
                 return boards.snapshot(connection, board);
