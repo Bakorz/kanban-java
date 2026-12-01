@@ -56,6 +56,7 @@ function BoardForm({ board, onSave, onCancel, onBusy, formBusy = false, headingI
 }
 
 const EMPTY_BOARDS = [];
+const EMPTY_COLUMNS = [];
 const TONE_ORDER = ['todo', 'progress', 'done'];
 const TONE_LABELS = { todo: 'to do', progress: 'in progress', done: 'done' };
 const PRIORITY_LABELS = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High' };
@@ -65,13 +66,22 @@ function priorityName(value) {
   return PRIORITY_LABELS[priority] ? priority : 'MEDIUM';
 }
 
+const calendarDateFormat = new Intl.DateTimeFormat(undefined, {
+  calendar: 'gregory', timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric',
+});
+
 function dueDateLabel(value) {
-  if (!value) return '';
-  const [year, month, day] = String(value).split('-').map(Number);
-  if (!year || !month || !day) return value;
-  const date = new Date(year, month - 1, day);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
+  // The API returns a calendar day as YYYY-MM-DD. Date parses that form at UTC
+  // midnight; keep UTC when formatting so neither viewer offset nor DST shifts it.
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : calendarDateFormat.format(date);
+}
+
+function matchesDueDate(date, filter) {
+  if (!filter) return true;
+  if (filter === 'dated') return Boolean(date);
+  if (filter === 'undated') return !date;
+  return date === filter;
 }
 
 function statusTone(name, index) {
@@ -293,6 +303,66 @@ function GripIcon() {
   return <svg viewBox="0 0 20 20" aria-hidden="true">{[5, 10, 15].map((y) => <g key={y}><circle cx="7" cy={y} r="1.25" /><circle cx="13" cy={y} r="1.25" /></g>)}</svg>;
 }
 
+// Older browsers and the DOM test environment may not implement <search>.
+const SearchLandmark = typeof document !== 'undefined' && !(document.createElement('search') instanceof HTMLUnknownElement) ? 'search' : 'div';
+
+function CardFilters({ search, setSearch, query, priority, setPriority, due, setDue, dates, missingDate, filtered, shown, total }) {
+  const searchId = useId();
+  const priorityId = useId();
+  const dueId = useId();
+  const searchInput = useRef(null);
+  const wasFiltered = useRef(false);
+  const [announcement, setAnnouncement] = useState('');
+  const summary = total === 0 ? 'No cards yet.' : shown === 0 ? 'No cards match your filters.' : `${shown} of ${total} cards shown`;
+
+  useEffect(() => {
+    if (!filtered && !wasFiltered.current) return undefined;
+    wasFiltered.current = filtered;
+    const timer = setTimeout(() => setAnnouncement(filtered ? summary : `Showing all ${total} ${total === 1 ? 'card' : 'cards'}.`), 250);
+    return () => clearTimeout(timer);
+  }, [due, filtered, priority, query, summary, total]);
+
+  return <SearchLandmark className="board-filters" role={SearchLandmark === 'div' ? 'search' : undefined} aria-label="Filter cards">
+    <div className="board-filters__controls">
+      <div className="board-filters__field board-filters__field--search">
+        <label htmlFor={searchId}>Search card titles</label>
+        <input ref={searchInput} id={searchId} name="q" type="search" value={search}
+          onChange={(event) => setSearch(event.target.value)} placeholder="Find a card…"
+          autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
+      </div>
+      <div className="board-filters__field">
+        <label htmlFor={priorityId}>Filter by priority</label>
+        <select id={priorityId} name="priority-filter" value={priority} onChange={(event) => setPriority(event.target.value)}>
+          <option value="">All priorities</option>
+          {Object.entries(PRIORITY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>
+      <div className="board-filters__field">
+        <label htmlFor={dueId}>Filter by due date</label>
+        <select id={dueId} name="due-date-filter" value={due} onChange={(event) => setDue(event.target.value)}>
+          <option value="">Any due date</option>
+          <option value="dated">Has a due date</option>
+          <option value="undated">No due date</option>
+          {missingDate && <option value={missingDate}>{dueDateLabel(missingDate)} (no cards)</option>}
+          {dates.length > 0 && <optgroup label="Dates on this board">
+            {dates.map((date) => <option key={date} value={date}>{dueDateLabel(date)}</option>)}
+          </optgroup>}
+        </select>
+      </div>
+    </div>
+    {filtered && <div className="board-filters__feedback">
+      <p><strong>{summary}</strong><span>Clear filters to move cards.</span></p>
+      <button type="button" onClick={() => {
+        setSearch('');
+        setPriority('');
+        setDue('');
+        searchInput.current?.focus();
+      }}>Clear filters</button>
+    </div>}
+    <p className="sr-only" role="status" aria-label="Card filter results" aria-atomic="true">{announcement}</p>
+  </SearchLandmark>;
+}
+
 function BoardSkeleton() {
   return <div className="board-columns board-columns--loading" role="status" aria-label="Loading board">
     {[3, 2, 1].map((column) => <div className="board-column board-column--skeleton" key={column} aria-hidden="true">
@@ -328,13 +398,14 @@ function boardCollision({ active, pointerCoordinates: point, droppableContainers
   return [{ id: (target || lane).id }];
 }
 
-function TaskCard({ card, column, index, busy, onOpen, dropId }) {
+function TaskCard({ card, column, index, busy, filtered, onOpen, dropId }) {
   const titleId = useId();
   const priority = priorityName(card.priority);
   const data = { columnId: column.id, columnName: column.name, index, title: card.title };
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging, transform } = useDraggable({ id: card.id, data, disabled: busy });
+  const moveDisabled = busy || filtered;
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging, transform } = useDraggable({ id: card.id, data, disabled: moveDisabled });
   const slotId = `slot:${card.id}`;
-  const drop = useDroppable({ id: slotId, data: { ...data, type: 'card', cardId: card.id } });
+  const drop = useDroppable({ id: slotId, disabled: filtered, data: { ...data, type: 'card', cardId: card.id } });
   return <li className="task-list__item" ref={drop.setNodeRef} data-drop={dropId === slotId ? 'before' : undefined} data-dragging={isDragging || undefined}>
     <article className="task-card" ref={setNodeRef} style={isDragging && transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}>
       <h3 className="task-card__title" aria-labelledby={titleId}>
@@ -344,34 +415,39 @@ function TaskCard({ card, column, index, busy, onOpen, dropId }) {
       </h3>
       <button type="button" id={`move-card-${card.id}`} className="task-card__grip" ref={setActivatorNodeRef} {...listeners}
         aria-label={`Move card ${card.title}`} aria-describedby={attributes['aria-describedby']} aria-haspopup="dialog"
-        title="Drag to move, or open move controls" disabled={busy} onClick={() => onOpen(true)}><GripIcon /></button>
+        title={filtered ? 'Clear filters to move cards' : 'Drag to move, or open move controls'} disabled={moveDisabled} onClick={() => onOpen(true)}><GripIcon /></button>
       {card.description && <p className="task-card__desc">{card.description}</p>}
       <p className="task-card__meta">
-        <span className={`task-card__priority task-card__priority--${priority.toLowerCase()}`}>{PRIORITY_LABELS[priority]}</span>
-        {card.dueDate && <time dateTime={card.dueDate}>Due {dueDateLabel(card.dueDate)}</time>}
+        <span className={`task-card__priority task-card__priority--${priority.toLowerCase()}`}>{PRIORITY_LABELS[priority]} priority</span>
+        {card.dueDate && <time className="task-card__due" dateTime={card.dueDate}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M5 2.5v2M11 2.5v2M2.5 6.5h11" /></svg>
+          <span>Due {dueDateLabel(card.dueDate)}</span>
+        </time>}
       </p>
     </article>
   </li>;
 }
 
-function BoardColumn({ column, index, busy, onAdd, onEdit, dropId }) {
-  const cards = Array.isArray(column.cards) ? column.cards : [];
+function BoardColumn({ column, cards, total, index, busy, filtered, onAdd, onEdit, dropId }) {
   const headingId = `column-title-${column.id}`;
   const laneId = `lane:${column.id}`;
-  const drop = useDroppable({ id: laneId, data: { type: 'lane', columnId: column.id, columnName: column.name, index: cards.length } });
+  const drop = useDroppable({ id: laneId, disabled: filtered, data: { type: 'lane', columnId: column.id, columnName: column.name, index: total } });
   return <section ref={drop.setNodeRef} className={`board-column board-column--${statusTone(column.name, index)}`} aria-labelledby={headingId} data-drop={dropId === laneId ? 'end' : undefined}>
     <header className="board-column__head">
       <h2 id={headingId}>
         <span className="board-column__dot" aria-hidden="true" />
         <span className="board-column__name">{column.name}</span>
       </h2>
-      <span className="board-column__count" aria-label={`${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`}>{cards.length}</span>
+      <span className="board-column__count">
+        <span className="sr-only">{cards.length} {filtered ? 'matching ' : ''}{cards.length === 1 ? 'card' : 'cards'}</span>
+        <span aria-hidden="true">{cards.length}</span>
+      </span>
       <button type="button" className="board-column__add" aria-label={`Add card to ${column.name}`} title={`Add card to ${column.name}`} disabled={busy} onClick={onAdd}><PlusIcon /></button>
     </header>
     {cards.length
-      ? <ol className="task-list" role="list">{cards.map((card, cardIndex) => <TaskCard key={card.id} card={card} column={column} index={cardIndex} busy={busy}
+      ? <ol className="task-list" role="list">{cards.map(({ card, index: cardIndex }) => <TaskCard key={card.id} card={card} column={column} index={cardIndex} busy={busy} filtered={filtered}
         dropId={dropId} onOpen={(moveFirst) => onEdit(card, cardIndex, moveFirst)} />)}</ol>
-      : <p className="board-column__empty">{dropId === laneId ? 'Drop card here' : 'No cards yet'}</p>}
+      : <p className="board-column__empty">{dropId === laneId ? 'Drop card here' : total ? 'No matching cards' : 'No cards yet'}</p>}
   </section>;
 }
 
@@ -386,12 +462,12 @@ const dragAccessibility = {
   },
 };
 
-function BoardColumns({ columns, busy, onAdd, onEdit, onDrop }) {
+function BoardColumns({ views, busy, filtered, onAdd, onEdit, onDrop }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const [drag, setDrag] = useState(null);
   const [target, setTarget] = useState(null);
 
-  const dropId = drag && target && (drag.columnId !== target.columnId || drag.index !== dropPosition(drag, target)) ? target.id : null;
+  const dropId = !filtered && drag && target && (drag.columnId !== target.columnId || drag.index !== dropPosition(drag, target)) ? target.id : null;
 
   return <DndContext sensors={sensors} collisionDetection={boardCollision} accessibility={dragAccessibility}
     onDragStart={({ active }) => setDrag({ id: active.id, ...active.data.current })}
@@ -400,21 +476,21 @@ function BoardColumns({ columns, busy, onAdd, onEdit, onDrop }) {
     onDragEnd={({ active, over }) => {
       setDrag(null);
       setTarget(null);
-      if (!over || busy) return;
+      if (!over || busy || filtered) return;
       const source = active.data.current;
       const target = over.data.current;
       const position = dropPosition(source, target);
       if (target.columnId !== source.columnId || position !== source.index) onDrop(active.id, source.title, target.columnId, target.columnName, position);
     }}>
-    <div className="board-columns" data-drag-active={Boolean(drag)}>
-      {columns.map((column, index) => <BoardColumn key={column.id} column={column} index={index} busy={busy}
+    <div className="board-columns" data-filtered={filtered || undefined} data-drag-active={Boolean(drag) && !filtered}>
+      {views.map(({ column, cards, total }, index) => <BoardColumn key={column.id} column={column} cards={cards} total={total} index={index} busy={busy} filtered={filtered}
         dropId={dropId}
         onAdd={() => onAdd(column)} onEdit={(card, cardIndex, moveFirst) => onEdit(column, card, cardIndex, moveFirst)} />)}
     </div>
   </DndContext>;
 }
 
-function CardEditor({ card, column, columns, index, moveFirst, onSave, onCancel, onMove, onDelete, onBusy }) {
+function CardEditor({ card, column, columns, index, moveFirst, filtered, onSave, onCancel, onMove, onDelete, onBusy }) {
   const edit = useOperation();
   const move = useOperation();
   const remove = useOperation();
@@ -452,13 +528,13 @@ function CardEditor({ card, column, columns, index, moveFirst, onSave, onCancel,
 
   function submitMove(event) {
     event.preventDefault();
-    if (pending || target === column.id) return;
+    if (pending || filtered || target === column.id) return;
     const destination = moveColumns.find((candidate) => candidate.id === target);
     void move.run(() => onMove(target, Array.isArray(destination?.cards) ? destination.cards.length : 0));
   }
 
   function moveTo(columnId, newPosition) {
-    if (pending) return;
+    if (pending || filtered) return;
     void move.run(() => onMove(columnId, newPosition));
   }
 
@@ -490,7 +566,8 @@ function CardEditor({ card, column, columns, index, moveFirst, onSave, onCancel,
         {card && <button ref={deleteButton} type="button" className="link-danger" aria-label={`Delete card ${card.title}`} disabled={pending} onClick={() => setConfirmingDelete(true)}>Delete card</button>}
       </div>
     </form>
-    {card && <section className="card-move" aria-labelledby="card-move-title">
+    {card && filtered && <p className="card-move__hint">Clear board filters to move this card.</p>}
+    {card && !filtered && <section className="card-move" aria-labelledby="card-move-title">
       <h3 id="card-move-title">Move card</h3>
       <form className="card-move__form" aria-label={`Move ${card.title}`} onSubmit={submitMove}>
         <div className="field">
@@ -523,10 +600,33 @@ export function Board() {
   const boardDelete = useOperation();
   const dragMove = useOperation();
   const [movedHandle, setMovedHandle] = useState(null);
+  const [search, setSearch] = useState('');
+  const [priority, setPriority] = useState('');
+  const [due, setDue] = useState('');
   const navigate = useNavigate();
   const board = resource.data?.board;
-  const columns = Array.isArray(resource.data?.columns) ? resource.data.columns : [];
+  const columns = Array.isArray(resource.data?.columns) ? resource.data.columns : EMPTY_COLUMNS;
+  const dates = useMemo(() => {
+    const assigned = columns.flatMap(({ cards }) => Array.isArray(cards) ? cards.map((card) => card.dueDate) : []);
+    return [...new Set(assigned.filter(Boolean))].sort();
+  }, [columns]);
+  // Keep the selection if an edit or deletion removes the last card on that day.
+  const missingDate = due && due !== 'dated' && due !== 'undated' && !dates.includes(due) ? due : null;
   const busy = formBusy || boardDelete.pending || dragMove.pending || resource.loading;
+  const query = search.trim().toLocaleLowerCase();
+  const filtered = Boolean(query || priority || due);
+  // The visible projection never replaces the canonical columns or indices.
+  const views = columns.map((column) => {
+    const cards = Array.isArray(column.cards) ? column.cards : [];
+    return {
+      column,
+      total: cards.length,
+      cards: cards.flatMap((card, index) => (
+        (!query || card.title.toLocaleLowerCase().includes(query)) && (!priority || priorityName(card.priority) === priority)
+          && matchesDueDate(card.dueDate, due) ? [{ card, index }] : []
+      )),
+    };
+  });
 
   useEffect(() => {
     if (!movedHandle || busy) return;
@@ -596,9 +696,13 @@ export function Board() {
     {resource.error?.status === 404 ? <p className="board-description">This board is unavailable. It may have been deleted or no longer be shared with you.</p> :
       <ResourceState resource={resource} loading={<BoardSkeleton />}>
       {board && (columns.length
-        ? <BoardColumns columns={columns} busy={busy} onDrop={saveDrop}
-          onAdd={(column) => setCardEditing({ column })}
-          onEdit={(column, card, index, moveFirst) => setCardEditing({ column, card, index, moveFirst })} />
+        ? <>
+          <CardFilters search={search} setSearch={setSearch} query={query} priority={priority} setPriority={setPriority}
+            due={due} setDue={setDue} dates={dates} missingDate={missingDate} filtered={filtered} shown={views.reduce((count, view) => count + view.cards.length, 0)} total={views.reduce((count, view) => count + view.total, 0)} />
+          <BoardColumns views={views} busy={busy} filtered={filtered} onDrop={saveDrop}
+            onAdd={(column) => setCardEditing({ column })}
+            onEdit={(column, card, index, moveFirst) => setCardEditing({ column, card, index, moveFirst })} />
+        </>
         : <p className="board-empty">This board has no columns.</p>)}
     </ResourceState>}
     <p className={`board-toast${status ? ' is-visible' : ''}`} role="status" aria-label="Board activity" aria-live="polite" aria-atomic="true">{status}</p>
@@ -631,6 +735,7 @@ export function Board() {
         columns={columns}
         index={cardEditing.index}
         moveFirst={cardEditing.moveFirst}
+        filtered={filtered}
         onBusy={setFormBusy}
         onCancel={() => setCardEditing(null)}
         onSave={(body) => mutate(

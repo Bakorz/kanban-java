@@ -181,7 +181,8 @@ Re-run affected release tests after any enhancement. Sharing, invitations, assig
 | Done for local demo | T33–T36 | Owner confirmed usability, security, setup and packaging checks on the selected machine. No public deployment is implied. |
 | Done for local demo | T37 | Owner accepted the local demo and subsequently confirmed live password recovery. |
 | Done (fixture-tested) | E01 | Mouse/touch drag, keyboard/button alternatives, canonical move response and failure behavior implemented; browser tests exercise drag and rejected moves. Live acceptance remains separate. |
-| Partial | E02, E03 | Dashboard board-name/description search and visual polish exist; board card-title search, priority and due-date filters are not established. |
+| Done (fixture-tested) | E02 | Live card-title search and priority filtering use loaded board data. Desktop/mobile browser tests cover combined filters, empty states, reset, and unchanged saved ordering. |
+| Done (fixture-tested) | E03 | Board filters support exact dates and cards with or without dates. Dates preserve their calendar day across time zones; priority and column status use visible text as well as color. |
 
 ## Completion checklist
 
