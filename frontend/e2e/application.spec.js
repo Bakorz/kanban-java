@@ -171,6 +171,122 @@ test('dashboard aligns its actions and replaces the loading skeleton with live r
   await expect(create).toBeFocused();
 });
 
+test('board title, priority, and due-date filters preserve saved order and calendar days', async ({ page }, testInfo) => {
+  test.skip(realApi, 'Requires a board with known order and controlled API requests.');
+  // A negative offset catches accidental local-time formatting. Apia skipped
+  // December 30, 2011 entirely, but this date-only value must still display.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTimezoneOverride', { timezoneId: testInfo.project.name === 'mobile' ? 'Pacific/Apia' : 'America/Los_Angeles' });
+  await authRoutes(page);
+  const board = { id: 'work', name: 'Release planning', role: 'EDITOR' };
+  const columns = [
+    { id: 'todo', name: 'To Do', cards: [
+      { id: 'draft', title: 'Draft release notes', priority: 'HIGH', dueDate: '2011-12-30' },
+      { id: 'check', title: 'Sanity check', priority: 'HIGH', description: 'Verify the release build' },
+      { id: 'review', title: 'Review release checklist', priority: 'HIGH', dueDate: '2028-02-29' },
+    ] },
+    { id: 'progress', name: 'In Progress', cards: [
+      { id: 'translate', title: 'Translate release notes', priority: 'LOW', dueDate: '2011-12-30' },
+      { id: 'build', title: 'Check staging build', priority: 'MEDIUM' },
+    ] },
+    { id: 'done', name: 'Done', cards: [] },
+  ];
+  const apiRequests = [];
+  await page.route('**/api/**', (route) => {
+    const { pathname } = new URL(route.request().url());
+    const method = route.request().method();
+    apiRequests.push(`${method} ${pathname}`);
+    if (method === 'GET' && pathname === '/api/boards') return route.fulfill({ json: { boards: [board] } });
+    if (method === 'GET' && pathname === '/api/boards/work') return route.fulfill({ json: { board, columns } });
+    return route.fulfill({ status: 500 });
+  });
+  await login(page);
+  await page.getByRole('link', { name: board.name, exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Search card titles' });
+  const priority = page.getByLabel('Filter by priority');
+  const due = page.getByLabel('Filter by due date');
+  const toDo = page.getByRole('region', { name: 'To Do', exact: true });
+  const inProgress = page.getByRole('region', { name: 'In Progress', exact: true });
+  const done = page.getByRole('region', { name: 'Done', exact: true });
+  const headings = (lane) => lane.getByRole('heading', { level: 3 });
+  const originalOrder = ['Draft release notes', 'Sanity check', 'Review release checklist'];
+  const status = page.getByRole('status', { name: 'Card filter results' });
+  await expect(headings(toDo)).toHaveText(originalOrder);
+  const originalRequests = [...apiRequests];
+  await expect(due.locator('optgroup option')).toHaveText(['Dec 30, 2011', 'Feb 29, 2028']);
+  await expect(toDo.locator('time[datetime="2011-12-30"]')).toHaveText('Due Dec 30, 2011');
+  await expect(toDo.locator('time[datetime="2028-02-29"]')).toHaveText('Due Feb 29, 2028');
+  await expect(toDo.getByText('High priority', { exact: true })).toHaveCount(3);
+  await due.selectOption('dated');
+  await expect(headings(toDo)).toHaveText([originalOrder[0], originalOrder[2]]);
+  await expect(headings(inProgress)).toHaveText(['Translate release notes']);
+  await due.selectOption('undated');
+  await expect(headings(toDo)).toHaveText(['Sanity check']);
+  await expect(headings(inProgress)).toHaveText(['Check staging build']);
+  await expect(page.getByRole('button', { name: 'Move card Sanity check' })).toBeDisabled();
+  await due.selectOption('');
+
+  await search.fill('  ReLeASe  ');
+  await expect(headings(toDo)).toHaveText([originalOrder[0], originalOrder[2]]);
+  await expect(headings(inProgress)).toHaveText(['Translate release notes']);
+  await expect(status).toHaveText('3 of 5 cards shown');
+  if (testInfo.project.name === 'desktop') {
+    await page.keyboard.press('Tab');
+    await expect(priority).toBeFocused();
+  }
+  await priority.selectOption('HIGH');
+  await expect(status).toHaveText('2 of 5 cards shown');
+  if (testInfo.project.name === 'desktop') {
+    await page.keyboard.press('Tab');
+    await expect(due).toBeFocused();
+  }
+  await due.selectOption('2011-12-30');
+  await expect(headings(toDo)).toHaveText([originalOrder[0]]);
+  await expect(status).toHaveText('1 of 5 cards shown');
+  await expect(inProgress.getByText('No matching cards', { exact: true })).toBeVisible();
+  await expect(done.getByText('No cards yet', { exact: true })).toBeVisible();
+  const moveHandle = page.getByRole('button', { name: 'Move card Draft release notes' });
+  await expect(moveHandle).toBeDisabled();
+  await page.getByRole('button', { name: 'Edit card Draft release notes' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit card' });
+  await expect(dialog.getByText('Clear board filters to move this card.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Save card' })).toBeEnabled();
+  await expect(dialog.getByLabel('Move to column')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add card to In Progress' })).toBeEnabled();
+
+  await priority.selectOption('MEDIUM');
+  await expect(status).toHaveText('No cards match your filters.');
+  await search.fill('');
+  await due.selectOption('');
+  await expect(headings(inProgress)).toHaveText(['Check staging build']);
+  await priority.selectOption('LOW');
+  await expect(headings(inProgress)).toHaveText(['Translate release notes']);
+  await search.fill('no result');
+  await due.selectOption('2011-12-30');
+  await expect(page.getByText('No cards match your filters.', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  const clear = page.getByRole('button', { name: 'Clear filters', exact: true });
+  if (testInfo.project.name === 'mobile') await clear.tap();
+  else await clear.press('Enter');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(priority).toHaveValue('');
+  await expect(due).toHaveValue('');
+  await expect(headings(toDo)).toHaveText(originalOrder);
+  await expect(headings(inProgress)).toHaveText(['Translate release notes', 'Check staging build']);
+  await expect(moveHandle).toBeEnabled();
+  await expect(status).toHaveText('Showing all 5 cards.');
+  expect(apiRequests).toEqual(originalRequests);
+  await expect(page.locator('body')).toHaveJSProperty('scrollWidth', await page.locator('body').evaluate((body) => body.clientWidth));
+
+  await due.selectOption('2028-02-29');
+  await page.reload();
+  await expect(search).toHaveValue('');
+  await expect(priority).toHaveValue('');
+  await expect(due).toHaveValue('');
+  await expect(headings(toDo)).toHaveText(originalOrder);
+});
+
 test('board lanes size to their cards and drops persist the exact position', async ({ page }, testInfo) => {
   test.skip(realApi, 'Requires synthetic boards and controlled move responses.');
   await page.emulateMedia({ reducedMotion: 'reduce' });

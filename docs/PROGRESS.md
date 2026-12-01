@@ -120,3 +120,25 @@ require separate owner approval. A pull request or passing health check is not a
   real Java and disposable PostgreSQL using synthetic Auth identities.
 - [Migration 003 and live acceptance](<LOCAL-DEMO.md#7-enable-and-verify-shared-boards-board-04>)
   are still pending on the hosted development project. No live data or settings changed.
+
+## E02 — Card title search and priority filters
+
+- On any board, type a partial title or select a priority. The filters combine and
+  run on the already loaded cards. Titles match regardless of case; descriptions
+  are not searched. **Clear filters** restores the full board in its saved order.
+- Dragging and button-based movement are paused while filters are active. Adding,
+  editing, and deleting remain available. There are no API or schema changes.
+- Desktop and mobile Chromium fixtures verify that filtering and reset make no
+  API calls, preserve column/card order, and distinguish empty results from empty
+  columns. Reload starts with no active filters.
+
+## E03 — Due-date filtering and board polish
+
+- Use **Filter by due date** to show cards with a date, cards without a date, or
+  cards due on a specific day listed on the board. It combines with title and
+  priority; **Clear filters** resets all three without changing saved order.
+- Cards display explicit priority text and a labeled date. The labels and date
+  options show the saved calendar day, not a timestamp converted to local time.
+- Desktop Chromium in Los Angeles and mobile Chromium in Apia verified exact
+  matching, a leap day, and the date Apia skipped in 2011. The board was checked
+  at desktop, tablet, and phone widths. No API or migration is needed.
