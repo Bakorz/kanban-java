@@ -6,11 +6,7 @@ project; public settings now report `mailer_autoconfirm: true`, confirming that
 choice is saved. Confirmation OFF does not verify email ownership. Password
 recovery still needs mail delivery.
 
-**Current checkpoint:** Auth/CRUD code is implemented and locally verified,
-including real browser CRUD against Java and isolated PostgreSQL. Actual Supabase
-sign-in, runtime TLS connectivity, migrations, and email recovery remain unverified
-until the owner completes the steps below. These instructions are not proof of a
-live end-to-end demonstration.
+**Current checkpoint (2026-11-30):** The owner confirmed the local demo and live password recovery on their machine. Google OAuth is implemented in the app; [development provider setup and live acceptance](<#8-enable-and-verify-google-sign-in-auth-04>) are pending. The core setup steps remain instructions for future checkouts.
 
 ## 1. Install tools
 
@@ -130,17 +126,17 @@ npm run dev --prefix frontend
 Open `http://localhost:5173`. Both servers bind loopback and stop with Ctrl+C.
 There is no public deployment. Vite is a development server, not a production host.
 
-## 6. Acceptance/demo checklist — not yet signed off
+## 6. Acceptance/demo checklist — owner report, 2026-11-19
 
-- Register/sign in with a disposable account; confirmation-off returns the right state.
-- Create a board; see exactly three columns; reload and reopen the same board.
-- Create/edit a card, clear description/due date, move it between columns and up/down.
-- Delete a card then append another; positions remain dense.
-- Log out, sign in as a second account; first user's boards are absent and direct
+- [x] Register/sign in with a disposable account; confirmation-off returns the right state.
+- [x] Create a board; see exactly three columns; reload and reopen the same board.
+- [x] Create/edit a card, clear description/due date, move it between columns and up/down.
+- [x] Delete a card then append another; positions remain dense.
+- [x] Log out, sign in as a second account; first user's boards are absent and direct
   requests for their IDs are denied with generic 404.
-- Test forgot/reset password using actual email delivery before the presentation.
-- Verify keyboard navigation/mobile layout and display of a network failure.
-- Stop/restart Java; data still loads from the development database.
+- [x] **AUTH-03:** [live password recovery](<#7-verify-live-password-recovery-auth-03>) confirmed by the owner on 2026-11-30.
+- [x] Verify keyboard navigation/mobile layout and display of a network failure.
+- [x] Stop/restart Java; data still loads from the development database.
 - Record any unverified flow honestly; a health check is only liveness, not acceptance.
 
 Production promotion is a separate develop-to-main pull request after owner

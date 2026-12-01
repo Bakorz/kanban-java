@@ -4,7 +4,7 @@ Version: 1.0 draft
 
 Date: 2026-11-18
 
-Status: Proposed implementation baseline; stack is agreed, scope defaults still need owner confirmation.
+Status: Approved MVP baseline; implementation and remaining acceptance gates are tracked in [progress](<PROGRESS.md>) and the [task status review](<TASKS.md#status-review--2026-11-19>). The owner-approved scope and decisions are recorded in progress; live acceptance remains pending.
 
 Related documents: [Implementation tasks](<TASKS.md>) · [Setup and credentials](<SETUP.md>)
 
@@ -468,7 +468,9 @@ kanban/
 └── README.md
 ```
 
-## 12. Decisions needed before implementation
+## 12. Original planning decisions
+
+These were the initial decision prompts, not a current list of unanswered questions. See [approved scope and remaining gates](<PROGRESS.md>) for the recorded decisions and outstanding live verification.
 
 | Decision | Recommended default |
 |---|---|

@@ -63,8 +63,10 @@ body.auth-body { background: #f4f8ff; }
   align-items: center;
   gap: 0.65rem;
   padding: 0.55rem 0.85rem;
-  border: 1px solid #d6e1f0;
+  border: 1px solid #818fa5;
   border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
   font: inherit;
   font-size: 0.9rem;
   font-weight: 600;
@@ -75,7 +77,7 @@ body.auth-body { background: #f4f8ff; }
   border-color: #d6e1f0;
   background: #fbfdff;
   color: #4f6075;
-  cursor: not-allowed;
+  cursor: wait;
   opacity: 1;
 }
 

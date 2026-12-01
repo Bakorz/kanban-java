@@ -11,9 +11,7 @@ Tomcat **11.0.29**, Servlet **6.1.0** provided by the container, Nimbus JOSE JWT
 Jackson **2.23.0**, HikariCP **7.1.0**, PostgreSQL JDBC **42.7.14**, SLF4J NOP **2.0.17**,
 JUnit Jupiter **6.1.3**. Embedded Tomcat is test/dev scope only.
 
-The development environment builds on JDK **26.0.2** and Maven **3.10.1**. Execution on
-an actual Java 21 VM remains a separate runtime-matrix check; Java 21 compatibility is
-compiler-enforced. Isolated database tests use PostgreSQL **17.7 Alpine**.
+The development environment builds on JDK **26.0.2** and Maven **3.10.1**. The foundation CI also passed on an actual JDK 21 runtime; see [progress](<../docs/PROGRESS.md>). Isolated database tests use PostgreSQL **17.7 Alpine**.
 
 ## Build and test
 

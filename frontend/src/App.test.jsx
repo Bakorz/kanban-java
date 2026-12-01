@@ -23,11 +23,12 @@ describe('auth lifecycle and routes', () => {
   it.each([
     ['/login', 'Log in', 'Sign in with Google', 'current-password'],
     ['/register', 'Create account', 'Sign up with Google', 'new-password'],
-  ])('puts the disabled Google option after the form and reveals passwords at %s', async (path, submitName, googleName, autocomplete) => {
+  ])('offers Google after the credential fields and reveals passwords at %s', async (path, submitName, googleName, autocomplete) => {
     const { client } = mockAuth(); route(path, client);
     const google = await screen.findByRole('button', { name: googleName, exact: true });
     const submit = screen.getByRole('button', { name: submitName, exact: true });
-    expect(google).toBeDisabled();
+    expect(google).toBeEnabled();
+    expect(google).toHaveAttribute('type', 'button');
     expect(google).toHaveTextContent(googleName);
     expect(google).not.toHaveTextContent('Soon');
     expect(submit.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -52,6 +53,39 @@ describe('auth lifecycle and routes', () => {
     expect(reveal).toHaveAttribute('aria-pressed', 'false');
     expect(client.auth.signInWithPassword).not.toHaveBeenCalled();
     expect(client.auth.signUp).not.toHaveBeenCalled();
+    expect(client.auth.signInWithOAuth).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['/login', 'Sign in with Google'],
+    ['/register', 'Sign up with Google'],
+  ])('starts Google OAuth without requiring or sending credentials at %s', async (path, label) => {
+    const { client } = mockAuth();
+    let finish;
+    client.auth.signInWithOAuth.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    route(path, client);
+    const google = await screen.findByRole('button', { name: label });
+    fireEvent.click(google);
+    fireEvent.click(google);
+    expect(google).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Opening Google sign-in');
+    expect(client.auth.signInWithOAuth).toHaveBeenCalledExactlyOnceWith({
+      provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback` },
+    });
+    expect(client.auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(client.auth.signUp).not.toHaveBeenCalled();
+    await act(async () => finish({ error: new Error('Raw provider response') }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not open Google sign-in');
+    expect(screen.queryByText('Raw provider response')).not.toBeInTheDocument();
+    expect(google).toBeEnabled();
+  });
+  it.each(['?error=access_denied', '#error=access_denied'])('offers a retry after OAuth cancellation in %s', async (params) => {
+    const { client } = mockAuth();
+    route(`/auth/callback${params}&error_description=Raw+provider+response`, client);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in was cancelled or denied');
+    expect(screen.queryByText(/Raw provider response/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Back to log in' }));
+    expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeEnabled();
+    expect(screen.queryByRole('heading', { name: 'My boards' })).not.toBeInTheDocument();
   });
   it.each(['/dashboard', '/boards/private'])('guards %s and gives actionable missing config', async (path) => {
     vi.stubGlobal('fetch', vi.fn()); route(path);

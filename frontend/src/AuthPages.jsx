@@ -59,8 +59,8 @@ function AuthFrame({ title, documentTitle = title, lead, children }) {
   </main>;
 }
 
-function GoogleButton({ kind }) {
-  return <button className="auth-google" type="button" disabled>
+function GoogleButton({ kind, disabled, onClick }) {
+  return <button className="auth-google" type="button" disabled={disabled} onClick={onClick}>
     <GoogleMark />
     <span>{kind === 'register' ? 'Sign up with Google' : 'Sign in with Google'}</span>
   </button>;
@@ -85,13 +85,31 @@ export function AuthPage({ kind }) {
   const passwordHintId = `${ids}-password-hint`;
   const [message, setMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [openingGoogle, setOpeningGoogle] = useState(false);
   const next = safeRedirect(new URLSearchParams(location.search).get('next'));
   const title = titles[kind];
   const hasCredentials = kind === 'login' || kind === 'register';
   if (kind === 'callback') return <Callback next={next} />;
   if (auth.loading) return <AuthFrame title={title} documentTitle={documentTitles[kind]}><div className="auth-loading"><progress aria-label="Loading authentication" /><p>Checking your session…</p></div></AuthFrame>;
-  if (kind === 'login' && auth.session && !auth.recovery) return <Navigate to={next} replace />;
+  if (hasCredentials && auth.session) return <Navigate to={auth.recovery ? '/reset-password' : next} replace />;
   const allowedReset = kind !== 'reset' || (auth.recovery && auth.session);
+  function signInWithGoogle() {
+    if (!auth.client || !hasCredentials) return;
+    void op.run(async () => {
+      setOpeningGoogle(true);
+      try {
+        const { error } = await auth.client.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: `${window.location.origin}/auth/callback` },
+        });
+        if (error) throw error;
+      } catch {
+        throw new Error('Could not open Google sign-in. Try again or log in with email and password.');
+      } finally {
+        setOpeningGoogle(false);
+      }
+    });
+  }
   async function submit(event) {
     event.preventDefault();
     if (!auth.client || !allowedReset) return;
@@ -148,12 +166,12 @@ export function AuthPage({ kind }) {
           {kind !== 'login' && <p id={passwordHintId} className="auth-hint">Use at least 8 characters.</p>}
         </div>}
         <ErrorMessage error={op.error} />
-        <button className="auth-submit" type="submit" disabled={op.pending}>{op.pending ? 'Please wait…' : submitLabels[kind]}{!op.pending && <Arrow />}</button>
-        <p className="auth-form__status" role="status">{op.pending ? pendingLabels[kind] : ''}</p>
+        <button className="auth-submit" type="submit" disabled={op.pending}>{op.pending && !openingGoogle ? 'Please wait…' : submitLabels[kind]}{!op.pending && <Arrow />}</button>
         {hasCredentials && <>
           <div className="auth-divider"><span>or</span></div>
-          <GoogleButton kind={kind} />
+          <GoogleButton kind={kind} disabled={op.pending} onClick={signInWithGoogle} />
         </>}
+        <p className="auth-form__status" role="status">{openingGoogle ? 'Opening Google sign-in…' : op.pending ? pendingLabels[kind] : ''}</p>
       </form>}
       {message && <p className="notice auth-notice" role="status">{message}</p>}
     </>}
@@ -163,14 +181,20 @@ export function AuthPage({ kind }) {
 
 function Callback({ next }) {
   const auth = useAuth();
-  // detectSessionInUrl is enabled on the PKCE SDK client. getSession in the
-  // provider waits for SDK initialization/exchange; do not exchange the code twice.
+  const { search, hash } = useLocation();
+  const params = [new URLSearchParams(search), new URLSearchParams(hash.slice(1))];
+  const cancelled = params.some((values) => values.get('error') === 'access_denied');
+  const failed = params.some((values) => ['error', 'error_code', 'error_description'].some((key) => values.has(key)));
+  // The PKCE SDK owns URL session detection and code exchange. URL errors are
+  // only display hints: never render raw provider text or treat it as a session.
   if (auth.loading) return <AuthFrame title={titles.callback}><div className="auth-loading"><progress aria-label="Verifying authentication link" /><p>Verifying your link…</p></div></AuthFrame>;
-  if (auth.recovery && auth.session) return <Navigate to="/reset-password" replace />;
-  if (auth.session && !auth.error) return <Navigate to={next === '/reset-password' ? '/dashboard' : next} replace />;
-  return <AuthFrame title={titles.callback} lead="This link may have expired or already been used.">
-    <ErrorMessage error={auth.error} />
-    <p className="notice auth-notice">{auth.client ? 'This authentication link could not be verified or has expired. Try logging in or request a new recovery link.' : configurationNotice}</p>
-    <p className="auth-switch"><Link to="/login">Back to log in</Link><span aria-hidden="true">·</span><Link to="/forgot-password">Request a new recovery link</Link></p>
+  if (!failed && auth.recovery && auth.session) return <Navigate to="/reset-password" replace />;
+  if (!failed && auth.session && !auth.error) return <Navigate to={next === '/reset-password' ? '/dashboard' : next} replace />;
+  const message = !auth.client ? configurationNotice : cancelled
+    ? 'Sign-in was cancelled or denied. Return to log in to try again, or use your email and password.'
+    : 'This sign-in link could not be verified. Return to log in to try again, or request a new recovery link.';
+  return <AuthFrame title={titles.callback}>
+    <p className="notice auth-notice" role="alert">{message}</p>
+    <p className="auth-switch"><Link to="/login" replace>Back to log in</Link><span aria-hidden="true">·</span><Link to="/forgot-password" replace>Request a new recovery link</Link></p>
   </AuthFrame>;
 }

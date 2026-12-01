@@ -1,5 +1,7 @@
 # Handoff — 2026-11-18
 
+> Historical handoff: later dashboard and board changes and current task statuses are summarized in [progress](<PROGRESS.md>) and [the backlog](<TASKS.md#status-review--2026-11-19>). Live acceptance remains unconfirmed. The steps and test counts below are the earlier checkpoint, not current instructions to resume an agent session.
+
 MVP integrated into `develop` via PR #5 (merge `0b5930c`); `main` is unchanged.
 The two review findings are fixed and locally/CI reverified. Live Supabase
 acceptance is still pending owner-run migrations and private runtime configuration.
