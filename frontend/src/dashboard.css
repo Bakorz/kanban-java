@@ -82,7 +82,6 @@
 
 /* Loading uses the same grid geometry as the first row of results. */
 .dash-results { min-block-size: 10rem; }
-.dash-loading .workspace-loading { margin-block-start: 1rem; }
 .workspace-start .workspace-loading { margin-block-start: 1.35rem; }
 
 .workspace-loading {

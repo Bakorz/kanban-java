@@ -4,13 +4,16 @@ const realApi = process.env.KANBAN_E2E_REAL_API === '1';
 
 test('landing page is public and free of the old preview link', async ({ page }) => {
   await page.goto('/');
-  await expect(page).toHaveTitle('Kanban: a personal board for your tasks');
-  await expect(page.getByRole('heading', { level: 1, name: 'Personal Kanban for your tasks' })).toBeVisible();
+  await expect(page).toHaveTitle('Kanban for solo and shared work');
+  await expect(page.getByRole('heading', { level: 1, name: 'Kanban for solo and shared work' })).toBeVisible();
+  await expect(page.locator('.hero__lead')).toContainText('Start with a private board. Share it when you’re ready.');
+  await expect(page.getByRole('heading', { name: 'Private by default. Shared by choice.' })).toBeVisible();
+  await expect(page.locator('.faq__item').filter({ has: page.getByRole('heading', { name: 'Sharing a board' }) })).toContainText('sharing ID');
   await expect(page.getByRole('link', { name: 'Preview' })).toHaveCount(0);
   const start = page.locator('.hero').getByRole('link', { name: 'Start Now', exact: true });
   await expect(start).toBeVisible();
   await expect(start).toHaveAttribute('href', '/register');
-  await expect(page.getByRole('img', { name: 'The Kanban board with To Do, In Progress and Done columns.' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'A shared Kanban board with To Do, In Progress and Done columns.' })).toBeVisible();
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', await page.locator('body').evaluate((el) => el.clientWidth));
 });
 
@@ -34,7 +37,7 @@ test('landing section links have breathing room and jump to their sections', asy
 test('landing preview stays still with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  const preview = page.getByRole('img', { name: 'The Kanban board with To Do, In Progress and Done columns.' });
+  const preview = page.getByRole('img', { name: 'A shared Kanban board with To Do, In Progress and Done columns.' });
   await expect(preview).toHaveCSS('animation-name', 'none');
   await expect(preview).toHaveCSS('opacity', '1');
   await expect(preview).toHaveCSS('transform', 'none');

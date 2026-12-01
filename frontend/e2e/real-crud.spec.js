@@ -87,9 +87,7 @@ test('owner shares a private board, editor saves across reloads, and removal rev
   const owner = fixtureSession();
   const editor = fixtureSession('e2e-editor-session.json');
   const logOut = async () => {
-    const dashboard = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'My boards' });
-    await dashboard.click();
-    await expect(page.getByRole('heading', { name: 'My boards', level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'Log out options', exact: true }).click();
     await page.getByRole('button', { name: 'Log out', exact: true }).click();
     await expect(page.getByLabel('Email (required)')).toBeVisible({ timeout: 15_000 });
   };
