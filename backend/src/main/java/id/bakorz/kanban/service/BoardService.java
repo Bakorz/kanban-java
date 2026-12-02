@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Board ownership and atomic create (board plus exactly three default columns). */
+/** Board access, owner-managed sharing, and atomic board creation. */
 public final class BoardService {
     private final Transaction transaction;
     private final BoardDao boards;
@@ -41,7 +41,7 @@ public final class BoardService {
 
     public BoardDetail detail(UUID owner, UUID boardId) throws SQLException, ServiceException {
         return transaction.read(connection -> {
-            Board board = requireOwned(connection, boardId, owner);
+            Board board = boards.findAccessible(connection, boardId, owner).orElseThrow(ServiceException::notFound);
             return snapshot(connection, board);
         });
     }
@@ -61,8 +61,38 @@ public final class BoardService {
         });
     }
 
-    private Board requireOwned(Connection connection, UUID boardId, UUID owner) throws SQLException, ServiceException {
-        return boards.findOwned(connection, boardId, owner).orElseThrow(ServiceException::notFound);
+    public List<UUID> members(UUID owner, UUID boardId) throws SQLException, ServiceException {
+        return transaction.read(connection -> {
+            Board board = boards.findAccessible(connection, boardId, owner).orElseThrow(ServiceException::notFound);
+            if (board.role() != Board.Role.OWNER) throw ServiceException.notFound();
+            return boards.members(connection, boardId);
+        });
+    }
+
+    public List<UUID> addMember(UUID owner, UUID boardId, UUID member) throws SQLException, ServiceException {
+        return transaction.write(connection -> {
+            boards.lockOwned(connection, boardId, owner).orElseThrow(ServiceException::notFound);
+            if (owner.equals(member)) throw ServiceException.invalid("You already own this board.");
+            try {
+                boards.addMember(connection, boardId, member);
+            } catch (SQLException exception) {
+                // Under the board lock the board FK cannot fail. The only remaining FK is auth.users.
+                if ("23503".equals(exception.getSQLState())) {
+                    throw new ServiceException(404, "MEMBER_NOT_FOUND", "No account matches that sharing ID.");
+                }
+                throw exception;
+            }
+            return boards.members(connection, boardId);
+        });
+    }
+
+    public List<UUID> removeMember(UUID owner, UUID boardId, UUID member) throws SQLException, ServiceException {
+        return transaction.write(connection -> {
+            boards.lockOwned(connection, boardId, owner).orElseThrow(ServiceException::notFound);
+            if (owner.equals(member)) throw ServiceException.invalid("The board owner cannot be removed.");
+            boards.removeMember(connection, boardId, member);
+            return boards.members(connection, boardId);
+        });
     }
 
     public BoardDetail snapshot(Connection connection, Board board) throws SQLException {

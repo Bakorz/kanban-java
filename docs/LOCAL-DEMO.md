@@ -6,11 +6,7 @@ project; public settings now report `mailer_autoconfirm: true`, confirming that
 choice is saved. Confirmation OFF does not verify email ownership. Password
 recovery still needs mail delivery.
 
-**Current checkpoint:** Auth/CRUD code is implemented and locally verified,
-including real browser CRUD against Java and isolated PostgreSQL. Actual Supabase
-sign-in, runtime TLS connectivity, migrations, and email recovery remain unverified
-until the owner completes the steps below. These instructions are not proof of a
-live end-to-end demonstration.
+**Current checkpoint (2026-11-30):** The owner confirmed the local demo and live password recovery on their machine. Google OAuth is implemented in the app; [development provider setup and live acceptance](<#8-enable-and-verify-google-sign-in-auth-04>) are pending. The core setup steps remain instructions for future checkouts.
 
 ## 1. Install tools
 
@@ -49,14 +45,15 @@ Use the Supabase SQL Editor as owner, in order:
 
 1. `database/migrations/001_initial_schema.sql`
 2. `database/migrations/002_runtime_role.sql`
-3. `database/verify_configuration.sql` (read only)
+3. `database/migrations/003_board_members.sql`
+4. `database/verify_configuration.sql` (read only)
 
 Stop at the first error. Do not run the local test bootstrap on Supabase. Do not
 rerun a committed migration or drop an existing schema/role to make it pass.
 The runtime role is NOLOGIN until you provision login/password privately.
 
 Expected checks: browser roles lack schema access; runtime role has limited app
-DML, no schema CREATE/auth table reads; RLS is enabled on app tables; both migration
+DML, no schema CREATE/auth table reads; RLS is enabled on app tables; all three migration
 versions exist. Local tests cannot establish dashboard exposure settings.
 
 ## 4. Configure secrets only on your computer
@@ -129,18 +126,46 @@ npm run dev --prefix frontend
 Open `http://localhost:5173`. Both servers bind loopback and stop with Ctrl+C.
 There is no public deployment. Vite is a development server, not a production host.
 
-## 6. Acceptance/demo checklist — not yet signed off
+## 6. Acceptance/demo checklist — owner report, 2026-11-19
 
-- Register/sign in with a disposable account; confirmation-off returns the right state.
-- Create a board; see exactly three columns; reload and reopen the same board.
-- Create/edit a card, clear description/due date, move it between columns and up/down.
-- Delete a card then append another; positions remain dense.
-- Log out, sign in as a second account; first user's boards are absent and direct
+- [x] Register/sign in with a disposable account; confirmation-off returns the right state.
+- [x] Create a board; see exactly three columns; reload and reopen the same board.
+- [x] Create/edit a card, clear description/due date, move it between columns and up/down.
+- [x] Delete a card then append another; positions remain dense.
+- [x] Log out, sign in as a second account; first user's boards are absent and direct
   requests for their IDs are denied with generic 404.
-- Test forgot/reset password using actual email delivery before the presentation.
-- Verify keyboard navigation/mobile layout and display of a network failure.
-- Stop/restart Java; data still loads from the development database.
+- [x] **AUTH-03:** [live password recovery](<#7-verify-live-password-recovery-auth-03>) confirmed by the owner on 2026-11-30.
+- [x] Verify keyboard navigation/mobile layout and display of a network failure.
+- [x] Stop/restart Java; data still loads from the development database.
 - Record any unverified flow honestly; a health check is only liveness, not acceptance.
 
 Production promotion is a separate develop-to-main pull request after owner
 acceptance. No deployment or production promotion is implied by this local guide.
+
+
+## 7. Enable and verify shared boards (BOARD-04)
+
+On the development project you already set up, confirm migrations 001 and 002
+are recorded, then run only [003_board_members.sql](<../database/migrations/003_board_members.sql>)
+in the Supabase SQL Editor. Run the read-only [configuration checks](<../database/verify_configuration.sql>).
+Expect `003_board_members`, RLS on `board_members`, no browser-role grants, and
+runtime SELECT/INSERT/DELETE but not UPDATE on memberships. Keep `kanban` out
+of the Data API’s Exposed schemas. No provider changes, secrets, or new accounts
+are needed for rollout. Restart the Java and Vite processes with the BOARD-04 code.
+
+1. Use two separate browsers/profiles with different disposable accounts. Create a
+   board as A. As B, reload My boards and confirm the board is absent; visiting
+   its URL should show “This board is unavailable.”
+2. As B, open **My boards → Your sharing ID** and copy it. As A, open the board,
+   then **Share**, paste B’s ID, and select **Add editor**.
+3. Reload My boards as B. Open the board marked **Shared**. B should see card
+   controls but no Share, Edit board, or Delete board. Create/edit/move a card as
+   B and reload as A to see the saved work. Make another change as A, then reload
+   as B. This is persisted collaboration, not live synchronization.
+4. As A, remove B using **Share → Remove → Remove access**. B’s saved work stays.
+   Reload as B: the board disappears from My boards and its old URL no longer
+   works. If B still has a card editor open when A removes them, its next save
+   must fail and the board must become unavailable in that view.
+
+Use only disposable test data. Do not upload tokens, credentials, or real sharing
+IDs in test evidence. Hosted development acceptance is separate from the local fixtures.

@@ -42,6 +42,7 @@ final class LocalPostgres implements AutoCloseable {
                 // Exercise the authoritative migration, not a test-only approximation of the schema.
                 statement.execute(Files.readString(Path.of("../database/migrations/001_initial_schema.sql")));
                 statement.execute(Files.readString(Path.of("../database/migrations/002_runtime_role.sql")));
+                statement.execute(Files.readString(Path.of("../database/migrations/003_board_members.sql")));
                 statement.execute("ALTER ROLE kanban_runtime LOGIN PASSWORD 'isolated-runtime-test-only'");
                 statement.execute("INSERT INTO auth.users VALUES ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002')");
             }

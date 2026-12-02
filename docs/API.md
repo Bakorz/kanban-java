@@ -19,17 +19,36 @@ are separate checks; this document is an interface contract, not a release claim
 | GET | `/api/boards/{id}` | none | 200 `{ "board": board, "columns": [...] }` |
 | PUT | `/api/boards/{id}` | name, optional description | 200 `{ "board": board }` |
 | DELETE | `/api/boards/{id}` | none | 204, no body |
+| GET | `/api/boards/{id}/members` | none | 200 `{ "members": [sharingId, ...] }` |
+| POST | `/api/boards/{id}/members` | `sharingId` | 200 updated `{ "members": [...] }` |
+| DELETE | `/api/boards/{id}/members/{sharingId}` | none | 200 updated `{ "members": [...] }` |
 | POST | `/api/columns/{id}/cards` | title, optional description/priority/dueDate | 201 `{ "card": card }` |
 | PUT | `/api/cards/{id}` | title, priority, optional description/dueDate | 200 `{ "card": card }` |
 | DELETE | `/api/cards/{id}` | none | 204, no body |
 | POST | `/api/cards/{id}/move` | targetColumnId, newPosition | 200 `{ "board": board, "columns": [...] }` |
 
-A board contains `id`, `name`, nullable `description`, `createdAt`, `updatedAt`.
+A board contains `id`, `name`, nullable `description`, `createdAt`, `updatedAt`,
+and the current caller’s `role` (`OWNER` or `EDITOR`).
 Each column contains `id`, `name`, zero-based `position`, and ordered `cards`.
 Each card contains `id`, `columnId`, `title`, nullable `description`, `priority`,
 nullable `dueDate`, zero-based `position`, `createdAt`, `updatedAt`.
 UUIDs are canonical strings. Timestamps are ISO-8601 instants. Due dates are
 calendar strings `YYYY-MM-DD`, never timestamps or timezone-shifted instants.
+
+## Board sharing (BOARD-04)
+
+- The board list and board detail include owned boards and boards shared with the
+  caller. Both roles can create, update, delete, and move cards on that board.
+- Only the owner can update/delete the board or list/add/remove editors. A sharing
+  ID is the recipient’s Supabase user UUID, not a token, email lookup, or link that
+  grants access by itself. Adding or removing the same editor twice is safe. The
+  owner cannot be added as an editor or removed through these routes.
+- A syntactically valid ID that does not match a user returns 404 with code
+  `MEMBER_NOT_FOUND`, only after ownership is verified. Missing or inaccessible
+  boards/cards and owner-only actions by an editor return generic `NOT_FOUND`.
+- Membership changes take the same board lock as card writes. Card writes recheck
+  access after acquiring that lock. Reload to see other users’ changes; this API
+  does not push updates to already-open pages.
 
 ## Validation and update semantics
 
@@ -76,7 +95,7 @@ server returns generic safe validation messages rather than per-field details.
 |---|---|
 | 400 | Invalid JSON/fields/UUID/date/position or cross-board move |
 | 401 | Missing or invalid/expired token; WWW-Authenticate: Bearer |
-| 404 | Resource missing or owned by another user; same generic response |
+| 404 | Resource missing or inaccessible; see the owner-only sharing exception above |
 | 405 | Method not supported; Allow header lists accepted methods |
 | 413 | Body too large |
 | 415 | Unsupported media type/charset |
@@ -85,13 +104,13 @@ server returns generic safe validation messages rather than per-field details.
 
 Responses are `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 No SQL, stack traces, credentials, access tokens, or raw rejected input are returned.
-The runtime DB role can see application rows; Java ownership predicates are the
+The runtime DB role can see application rows; Java board access checks are the
 end-user boundary. JDBC does not automatically carry `auth.uid()`.
 
 ## Browser retry policy
 
 Read session through the Supabase SDK, not a second token store. Only same-origin
-API paths are allowed. Requests omit cookies, reject redirects, and time out.
+API paths are allowed. Requests send same-origin cookies, reject redirects, and time out.
 A GET denied with 401 may refresh the SDK session once and retry once. Writes
 are never automatically replayed; a failed mutation asks the user to sign in or
 retry explicitly. A received 204 is success with no JSON to parse.

@@ -6,7 +6,7 @@ Baseline: [PRD](<PRD.md>) · [Setup and credentials](<SETUP.md>)
 
 ## How to use this backlog
 
-This document defines task acceptance criteria, not live completion status. See [implementation progress](<PROGRESS.md>) for approved scope, completed foundation work, remaining gates, and verification results. The existing Spring Boot repository remains unchanged.
+The task tables define acceptance criteria; the status review below records completion against those criteria. See [implementation progress](<PROGRESS.md>) for verification evidence and remaining live-environment gates. The existing Spring Boot repository remains unchanged.
 
 Complete phases in dependency order. UI work can run against fixtures while backend work proceeds, but fixture-only behavior never counts as an integrated feature.
 
@@ -163,6 +163,27 @@ Re-run affected release tests after any enhancement. Sharing, invitations, assig
 - **Before end-to-end tests:** two disposable test users with different UUIDs, plus permission to create/delete only synthetic application data.
 - **Before deployment:** target/domain, secret provisioning method, and explicit permission for deployment actions. No hosting root password is needed in chat.
 
+## Status review — 2026-11-19
+
+**Evidence:** CI verifies the implementation against isolated fixtures. The owner confirmed the core local demo on 2026-11-19 and the remaining live forgot/reset password check on 2026-11-30. This is owner-reported acceptance, not an independent rerun or a production release.
+
+| Status | Tasks | Evidence or remaining work |
+|---|---|---|
+| Done | T01–T04 | Scope and destination recorded; owner confirmed the development environment, credential safety and private configuration checks. |
+| Done | T05–T09 | Repository, pinned stack, React routes, Servlet/health and CI/test foundation implemented; see [progress](<PROGRESS.md>) and component guides. |
+| Done | T11, T14 | Reviewed migrations and isolated PostgreSQL fixtures/tests exist; live application of SQL is not implied. |
+| Done on demo target | T10, T20, T32 | The owner confirmed the original email/password journeys on the local demo, including live recovery on 2026-11-30. Google OAuth acceptance is tracked separately under AUTH-04. |
+| Done on demo target | T12, T13 | Owner confirmed schema, grants, exposure settings and restricted runtime connection. |
+| Done | T15–T19, T21 | Java infrastructure, auth provider and API client covered by isolated tests; owner confirmed live sign-in and saved board on the demo machine. |
+| Done | T22–T25 | Shared UI patterns and board CRUD are implemented; component, HTTP and browser tests are recorded in [progress](<PROGRESS.md>). |
+| Done on demo target | T26 | Owner confirmed two-user privacy and persistence after restart. |
+| Done | T27–T31 | Card CRUD, ordering, concurrency and rollback covered by isolated tests. |
+| Done for local demo | T33–T36 | Owner confirmed usability, security, setup and packaging checks on the selected machine. No public deployment is implied. |
+| Done for local demo | T37 | Owner accepted the local demo and subsequently confirmed live password recovery. |
+| Done (fixture-tested) | E01 | Mouse/touch drag, keyboard/button alternatives, canonical move response and failure behavior implemented; browser tests exercise drag and rejected moves. Live acceptance remains separate. |
+| Done (fixture-tested) | E02 | Live card-title search and priority filtering use loaded board data. Desktop/mobile browser tests cover combined filters, empty states, reset, and unchanged saved ordering. |
+| Done (fixture-tested) | E03 | Board filters support exact dates and cards with or without dates. Dates preserve their calendar day across time zones; priority and column status use visible text as well as color. |
+
 ## Completion checklist
 
 - [ ] Scope and destination approved.
@@ -178,3 +199,11 @@ Re-run affected release tests after any enhancement. Sharing, invitations, assig
 - [ ] Demo deployment/package verified.
 - [ ] Documentation and secret scan complete.
 - [ ] Owner accepts the release.
+
+## Next sprint: collaboration
+
+- [ ] **BOARD-04 — Support multi-user boards.** The owner approved existing-account
+  sharing by ID. Only the owner manages the board and membership; editors manage
+  cards. Implementation and isolated authorization tests are in place.
+  [Development migration and two-account acceptance](<LOCAL-DEMO.md#7-enable-and-verify-shared-boards-board-04>)
+  remain open. Existing boards stay private until explicitly shared.

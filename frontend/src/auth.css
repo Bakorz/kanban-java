@@ -1,6 +1,6 @@
 /* Auth screens: a centered desktop card and an unframed form on phones. */
 
-body.auth-body { background: #f4f8ff; }
+body.auth-body { background: var(--app-canvas, #f4f8ff); }
 
 .auth-main {
   --auth-ease-out: cubic-bezier(.2, .7, .2, 1);
@@ -11,9 +11,9 @@ body.auth-body { background: #f4f8ff; }
   display: grid;
   place-items: center;
   background:
-    radial-gradient(52rem 30rem at 50% 0%, rgb(192 216 251 / 0.5), rgb(244 248 255 / 0) 70%),
-    #f4f8ff;
-  border-block: 1px solid #e1eaf6;
+    radial-gradient(52rem 30rem at 50% 0%, var(--app-auth-glow, rgb(192 216 251 / 0.5)), var(--app-auth-glow-end, rgb(244 248 255 / 0)) 70%),
+    var(--app-canvas, #f4f8ff);
+  border-block: 1px solid var(--app-border, #e1eaf6);
 }
 
 .auth-stage {
@@ -25,14 +25,14 @@ body.auth-body { background: #f4f8ff; }
 .auth-card {
   inline-size: 100%;
   padding: clamp(1.5rem, 3vw, 2rem);
-  border: 1px solid #dfe8f4;
+  border: 1px solid var(--app-border, #dfe8f4);
   border-block-start-color: transparent;
   border-radius: 16px;
   /* Paint the accent in the card’s own border box so it shares the outer curve. */
   background:
-    linear-gradient(90deg, var(--accent), #6e9aeb 72%, #c7daf7) top / 100% 3px no-repeat border-box,
-    #fff;
-  box-shadow: 0 12px 32px -24px rgb(11 27 51 / .32);
+    linear-gradient(90deg, var(--accent), var(--app-auth-rule-mid, #6e9aeb) 72%, var(--app-auth-rule-end, #c7daf7)) top / 100% 3px no-repeat border-box,
+    var(--app-surface, #fff);
+  box-shadow: 0 12px 32px -24px var(--app-shadow, rgb(11 27 51 / .32));
 }
 
 .auth-card h1 {
@@ -50,7 +50,7 @@ body.auth-body { background: #f4f8ff; }
 .auth-lead {
   margin: 0.72rem 0 0;
   max-inline-size: 44ch;
-  color: #4b5c74;
+  color: var(--app-text-muted, #4b5c74);
   font-size: 0.95rem;
   line-height: 1.55;
 }
@@ -63,8 +63,10 @@ body.auth-body { background: #f4f8ff; }
   align-items: center;
   gap: 0.65rem;
   padding: 0.55rem 0.85rem;
-  border: 1px solid #d6e1f0;
+  border: 1px solid var(--app-control-border, #818fa5);
   border-radius: 10px;
+  background: var(--app-surface, #fff);
+  color: var(--ink);
   font: inherit;
   font-size: 0.9rem;
   font-weight: 600;
@@ -72,10 +74,10 @@ body.auth-body { background: #f4f8ff; }
 }
 
 .auth-card .auth-google:disabled {
-  border-color: #d6e1f0;
-  background: #fbfdff;
-  color: #4f6075;
-  cursor: not-allowed;
+  border-color: var(--app-border, #d6e1f0);
+  background: var(--app-field-surface, #fbfdff);
+  color: var(--app-text-muted, #4f6075);
+  cursor: wait;
   opacity: 1;
 }
 
@@ -85,7 +87,7 @@ body.auth-body { background: #f4f8ff; }
   align-items: center;
   gap: 0.7rem;
   margin-block: 0.7rem;
-  color: #5f7189;
+  color: var(--app-text-muted, #5f7189);
   font-size: 0.7rem;
   letter-spacing: 0.01em;
 }
@@ -94,7 +96,7 @@ body.auth-body { background: #f4f8ff; }
 .auth-divider::after {
   content: "";
   block-size: 1px;
-  background: #e5edf7;
+  background: var(--app-border, #e5edf7);
   flex: 1;
 }
 
@@ -108,7 +110,7 @@ body.auth-body { background: #f4f8ff; }
 .auth-card .field + .field { margin-block-start: 0.55rem; }
 
 .auth-card .field label {
-  color: #26364c;
+  color: var(--app-text, #26364c);
   font-size: 0.8rem;
   font-weight: 600;
   line-height: 1.35;
@@ -119,19 +121,19 @@ body.auth-body { background: #f4f8ff; }
   min-block-size: 54px;
   padding: 0.65rem 0.85rem;
   padding-inline-start: 2.65rem;
-  border: 1px solid #818fa5;
+  border: 1px solid var(--app-control-border, #818fa5);
   border-radius: 10px;
-  background: #fbfdff;
+  background: var(--app-field-surface, #fbfdff);
   color: var(--ink);
   font: inherit;
   font-size: 1rem;
   caret-color: var(--accent);
 }
 
-.auth-card input:focus { border-color: var(--accent); background: #fff; }
+.auth-card input:focus { border-color: var(--accent); background: var(--app-surface, #fff); }
 .auth-card input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.auth-card input:user-invalid { border-color: #a12525; }
-.auth-card input:disabled { background: #eef3fa; }
+.auth-card input:user-invalid { border-color: var(--app-danger, #a12525); }
+.auth-card input:disabled { background: var(--app-disabled, #eef3fa); }
 
 .auth-field__head {
   display: flex;
@@ -196,12 +198,12 @@ body.auth-body { background: #f4f8ff; }
 
 .auth-reveal[aria-pressed="true"] { color: var(--accent); }
 .auth-reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
-.auth-reveal:disabled { background: transparent; color: #697b93; }
-.auth-card .auth-reveal:active:not(:disabled) { background: #e2edff; }
+.auth-reveal:disabled { background: transparent; color: var(--app-text-muted, #697b93); }
+.auth-card .auth-reveal:active:not(:disabled) { background: var(--app-hover, #e2edff); }
 
 .auth-hint {
   margin: 0.15rem 0 0;
-  color: #5b6b80;
+  color: var(--app-text-muted, #5b6b80);
   font-size: 0.73rem;
   line-height: 1.45;
 }
@@ -216,7 +218,7 @@ body.auth-body { background: #f4f8ff; }
 }
 
 .auth-card .notice p { margin: 0.25rem 0 0; }
-.auth-card .error.notice { border-color: #efcaca; background: #fff6f6; color: #8f1f1f; }
+.auth-card .error.notice { border-color: var(--app-danger-border, #efcaca); background: var(--app-danger-surface, #fff6f6); color: var(--app-danger, #8f1f1f); }
 .auth-form .error.notice { margin: 0.2rem 0 1rem; }
 
 .auth-submit {
@@ -227,34 +229,34 @@ body.auth-body { background: #f4f8ff; }
   justify-content: center;
   gap: 0.55rem;
   margin-block-start: 1.1rem;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--app-primary, var(--accent));
   border-radius: 10px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--app-primary, var(--accent));
+  color: var(--app-on-primary, #fff);
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.auth-card .auth-submit:active:not(:disabled) { border-color: #193582; background: #193582; }
-.auth-submit:disabled { border-color: #d6e2f2; background: #e8eff9; color: #5b6b81; cursor: wait; }
+.auth-card .auth-submit:active:not(:disabled) { border-color: var(--app-primary-active, #193582); background: var(--app-primary-active, #193582); }
+.auth-submit:disabled { border-color: var(--app-border, #d6e2f2); background: var(--app-disabled, #e8eff9); color: var(--app-text-muted, #5b6b81); cursor: wait; }
 
 @media (hover: hover) and (pointer: fine) {
-  .auth-card input:hover:not(:disabled, :focus, :user-invalid) { border-color: #63758e; }
-  .auth-reveal:hover:not(:disabled) { background: #eef4ff; }
-  .auth-submit:hover:not(:disabled) { border-color: #1e40af; background: #1e40af; color: #fff; }
+  .auth-card input:hover:not(:disabled, :focus, :user-invalid) { border-color: var(--app-control-border-hover, #63758e); }
+  .auth-reveal:hover:not(:disabled) { background: var(--app-hover, #eef4ff); }
+  .auth-submit:hover:not(:disabled) { border-color: var(--app-primary-hover, #1e40af); background: var(--app-primary-hover, #1e40af); color: var(--app-on-primary, #fff); }
 }
 
 /* Keep touch taps from taking on the app-wide button hover fill. */
 @media (hover: none), (pointer: coarse) {
   .auth-reveal:hover:not(:disabled) { background: transparent; }
-  .auth-submit:hover:not(:disabled) { background: var(--accent); }
+  .auth-submit:hover:not(:disabled) { background: var(--app-primary, var(--accent)); }
 }
 
 .auth-form__status {
   margin: 0.7rem 0 0;
-  color: #5b6b80;
+  color: var(--app-text-muted, #5b6b80);
   font-size: 0.78rem;
   line-height: 1.45;
   text-align: center;
@@ -281,8 +283,8 @@ body.auth-body { background: #f4f8ff; }
   min-block-size: 44px;
   margin: 1rem 0 0;
   padding-block-start: 0.9rem;
-  border-block-start: 1px solid #e7eef7;
-  color: #5d6c80;
+  border-block-start: 1px solid var(--app-border, #e7eef7);
+  color: var(--app-text-muted, #5d6c80);
   font-size: 0.82rem;
   line-height: 1.5;
 }
@@ -328,7 +330,7 @@ body.auth-body { background: #f4f8ff; }
     min-block-size: calc(100svh - 8.1rem);
     padding: 2.25rem max(1.25rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
     place-items: start center;
-    background: #fff;
+    background: var(--app-surface, #fff);
     border-block: 0;
   }
 

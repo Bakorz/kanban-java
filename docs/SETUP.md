@@ -184,6 +184,8 @@ A direct JDBC connection does not automatically turn the browser JWT into a Post
 
 ## 6. Authorization checklist before connecting
 
+This is a reusable pre-connection safety checklist, not a declaration that every item is currently complete. For the known development-project decisions and remaining owner actions, see [progress](<PROGRESS.md>) and [task status](<TASKS.md#status-review--2026-11-19>).
+
 - [ ] Target Supabase project is identified as development/test or production.
 - [ ] Existing data and backup requirements are stated.
 - [ ] Exposed credential issue has been addressed.

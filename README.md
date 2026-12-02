@@ -1,15 +1,15 @@
 # Kanban Java
 
-A personal Kanban application planned for a university Java web project.
+A personal Kanban application for a university Java web project.
 
 **Stack:** React + Java Servlets + JDBC + Supabase PostgreSQL + Supabase Auth.
 
-**Status:** Core implementation is under verification: Supabase SDK auth screens, Java JWT/JDBC infrastructure, board/card CRUD, and transactional movement. Local PostgreSQL and synthetic-token tests pass; real-project database/Auth/email acceptance is still pending. No deployment or production promotion has been performed. See [progress and approved scope](<docs/PROGRESS.md>).
+**Status:** The owner confirmed the core workflows, including live password recovery, on the local demo machine. Google sign-in is implemented and tested with fixtures; development provider setup and live acceptance are pending. This local acceptance does not imply production deployment or promotion. See [progress and approved scope](<docs/PROGRESS.md>).
 
 ## Documentation
 
 - [Product requirements and architecture](<docs/PRD.md>) — MVP scope, flowcharts, ERD, API contract, and acceptance criteria.
-- [Implementation backlog](<docs/TASKS.md>) — 37 core tasks and 3 optional enhancements with dependencies and completion checks.
+- [Implementation backlog and status](<docs/TASKS.md>) — 37 core tasks and 3 optional enhancements, with completion evidence and remaining gates.
 - [Setup and credential handling](<docs/SETUP.md>) — public configuration, private environment settings, and access gates.
 - [Local course demo guide](<docs/LOCAL-DEMO.md>) — owner-approved localhost setup, SQL steps, private launcher, and remaining acceptance checks.
 - [Java API reference](<docs/API.md>) — routes, response envelopes, validation, ordering, and errors.
@@ -21,7 +21,7 @@ A personal Kanban application planned for a university Java web project.
 ```text
 React ── authentication ──> Supabase Auth
 React ── JSON + access token ──> Java API on Tomcat
-Java  ── token verification, ownership checks, business rules
+Java  ── token verification, board access checks, business rules
 Java  ── JDBC ──> Supabase PostgreSQL
 ```
 
@@ -34,6 +34,12 @@ All board and card operations go through Java. Supabase Auth handles accounts an
 - Card creation, editing, deletion, priority, due dates, and movement.
 - Persistent data, server-side ownership checks, and transactional ordering.
 - Accessible non-drag controls; drag-and-drop is optional after core correctness.
+
+## Board sharing
+
+Owners can add existing users as editors by sharing ID. Editors can manage cards,
+not board settings or access. Boards start private; saved card changes appear to
+other authorized users after reload. See the [development setup and acceptance steps](<docs/LOCAL-DEMO.md#7-enable-and-verify-shared-boards-board-04>).
 
 ## Repository layout
 

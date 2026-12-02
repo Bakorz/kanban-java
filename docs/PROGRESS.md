@@ -9,6 +9,18 @@ repository is the implementation destination; the previous project stays untouch
 Owner approved a straightforward responsive workspace with readable boards,
 keyboard-usable controls, and no decorative animation or branding exercise.
 
+## Documentation status review — 2026-11-19
+
+The [task backlog](<TASKS.md#status-review--2026-11-19>) now records done, partial and pending tasks against their acceptance criteria. Core functionality and ordering are implemented and tested with isolated PostgreSQL and synthetic Auth; this is not live Supabase acceptance. Dashboard board search, visual polish and card drag-and-drop have since been added. Drag uses the existing move API and retains non-drag controls. Board card-title, priority and due-date filtering are not recorded as complete.
+
+The latest recorded frontend verification passed 52 unit tests and 20 mocked browser tests; the two real-CRUD browser cases were skipped locally. GitHub Actions [run 44359108555](https://github.com/Bakorz/kanban-java/actions/runs/44359108555) subsequently passed the full real CRUD and schema checks after commit `5ebab88`. These results do not verify real Supabase sign-in, mail, live grants or TLS. The production build has a large-chunk warning; the previously recorded full audit has six high-severity development-tooling advisories, while the shipped-dependency audit passed.
+
+**Owner update (2026-11-19):** The owner accepted the core local demo on their machine, deferring live password recovery.
+
+**Auth update (2026-11-30):** The owner confirmed the live forgot/reset password check (AUTH-03), closing the local demo deferral. Google sign-in (AUTH-04) is implemented using the existing Supabase PKCE client. The frontend build, 56 unit tests and 22 mocked desktop/mobile browser tests passed, including OAuth cancellation, retry, callback, board access and logout. The two real Java/PostgreSQL browser cases were not run in this suite. [Google provider setup and live acceptance](<LOCAL-DEMO.md#8-enable-and-verify-google-sign-in-auth-04>) remain open. No production promotion is implied.
+
+The checkpoints below predate those updates.
+
 ## Foundation batch
 
 - T01/T02: decisions recorded above; destination established.
@@ -84,14 +96,49 @@ A health success checks Java liveness only, never database/auth readiness.
   No migration authority credentials will be placed in the app.
 - Old exposed credentials: owner remediation status unconfirmed; never reused here.
 
-## Next gates
+## Earlier handoff gates (superseded by owner update)
 
 1. Owner reviews and executes the SQL through the development Supabase SQL Editor.
 2. Restricted runtime credentials configured privately, separately from migration authority.
-3. Agent finishes/reviews token verification, pooled JDBC, Servlet CRUD, real auth screens,
-   and board/card UI; current implementation is work in progress until tested.
-4. Run local fixture-key/PostgreSQL tests, then authorized real-project Auth/data checks.
-5. Owner runs the local course demo and accepts the release; main promotion remains separate.
+3. Run authorized real-project Auth/data checks, including two-user privacy, persistence,
+   TLS connectivity and email recovery. Isolated fixture tests have already passed.
+4. Owner runs the local course demo and accepts the release; main promotion remains separate.
 
 All implementation uses work branches → develop; main promotion and deployment
 require separate owner approval. A pull request or passing health check is not a release.
+
+## BOARD-04 — Shared boards
+
+- The owner approved sharing with existing users by sharing ID. Editors can read
+  the board and create, edit, move, or delete its cards; only the owner can change
+  the board or manage access. There is no public link, email lookup, or real-time sync.
+- The restricted JDBC integration verifies access and persistence for both roles,
+  generic denials for non-members and removed editors, and revocation while card
+  writes are queued on the board lock. Isolated schema/grants verification passed.
+- Local verification: 45 Java tests, 53 React tests, and the frontend production
+  build passed. Desktop and mobile Chromium exercised the sharing flow against
+  real Java and disposable PostgreSQL using synthetic Auth identities.
+- [Migration 003 and live acceptance](<LOCAL-DEMO.md#7-enable-and-verify-shared-boards-board-04>)
+  are still pending on the hosted development project. No live data or settings changed.
+
+## E02 — Card title search and priority filters
+
+- On any board, type a partial title or select a priority. The filters combine and
+  run on the already loaded cards. Titles match regardless of case; descriptions
+  are not searched. **Clear filters** restores the full board in its saved order.
+- Dragging and button-based movement are paused while filters are active. Adding,
+  editing, and deleting remain available. There are no API or schema changes.
+- Desktop and mobile Chromium fixtures verify that filtering and reset make no
+  API calls, preserve column/card order, and distinguish empty results from empty
+  columns. Reload starts with no active filters.
+
+## E03 — Due-date filtering and board polish
+
+- Use **Filter by due date** to show cards with a date, cards without a date, or
+  cards due on a specific day listed on the board. It combines with title and
+  priority; **Clear filters** resets all three without changing saved order.
+- Cards display explicit priority text and a labeled date. The labels and date
+  options show the saved calendar day, not a timestamp converted to local time.
+- Desktop Chromium in Los Angeles and mobile Chromium in Apia verified exact
+  matching, a leap day, and the date Apia skipped in 2011. The board was checked
+  at desktop, tablet, and phone widths. No API or migration is needed.
