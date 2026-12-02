@@ -241,6 +241,128 @@ test('compact header reveals logout without signing out until confirmed', async 
   expect(requests).toBe(1);
 });
 
+const appThemeToggle = (page, target) => page.getByRole('button', { name: `Switch to ${target} mode`, exact: true });
+
+async function expectAppTheme(page, scheme) {
+  await expect(page.locator('html')).toHaveAttribute('data-app-theme', scheme);
+  await expect(page.locator('html')).toHaveCSS('color-scheme', scheme);
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', scheme);
+  await expect(appThemeToggle(page, scheme === 'dark' ? 'light' : 'dark')).toBeVisible();
+}
+
+test('theme follows the device, overrides persist before React, and matching the device resets the override', async ({ page, context }, testInfo) => {
+  test.skip(realApi, 'Uses the recovery screen without a signed-in session.');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/forgot-password');
+  await expectAppTheme(page, 'dark');
+  const email = page.getByLabel('Email (required)');
+  await email.fill('keep-this@example.test');
+  const button = appThemeToggle(page, 'light');
+  if (testInfo.project.name === 'mobile') await button.tap();
+  else {
+    // Move to the header by keyboard without replacing the form or its state.
+    const home = page.getByRole('link', { name: 'Back to home' });
+    await home.focus();
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await expect(button).toHaveCSS('outline-style', 'solid');
+    await page.keyboard.press('Space');
+    await expect(appThemeToggle(page, 'dark')).toBeFocused();
+  }
+  await expectAppTheme(page, 'light');
+  await expect(email).toHaveValue('keep-this@example.test');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAppTheme(page, 'light');
+  expect(await page.evaluate(() => localStorage.getItem('kanban-theme'))).toBe('light');
+  await page.reload();
+  await expectAppTheme(page, 'light');
+
+  // Verify the HTML bootstrap independently of the Vite entry and React.
+  const firstPaint = await context.newPage();
+  await firstPaint.emulateMedia({ colorScheme: 'dark' });
+  await firstPaint.route('**/src/main.jsx', (route) => route.abort());
+  await firstPaint.goto('/register');
+  await expect(firstPaint.locator('#root')).toBeEmpty();
+  await expect(firstPaint.locator('html')).toHaveAttribute('data-app-theme', 'light');
+  await expect(firstPaint.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+  await firstPaint.close();
+
+  await appThemeToggle(page, 'dark').click();
+  await expectAppTheme(page, 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('kanban-theme'))).toBeNull();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expectAppTheme(page, 'light');
+});
+
+test('dark mode spans account and board routes without changing landing or discarding board state', async ({ page, context }) => {
+  test.skip(realApi, 'Uses signed-in workspace fixtures.');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await authRoutes(page);
+  const board = { id: 'night', name: 'Night shift', role: 'OWNER' };
+  const columns = [
+    { id: 'todo', name: 'To Do', cards: [
+      { id: 'a', title: 'Review copy', priority: 'HIGH', dueDate: '2026-12-02' },
+      { id: 'b', title: 'Review layout', priority: 'MEDIUM' },
+      { id: 'c', title: 'Publish update', priority: 'LOW' },
+    ] },
+    { id: 'progress', name: 'In Progress', cards: [] },
+    { id: 'done', name: 'Done', cards: [] },
+  ];
+  await page.route('**/api/boards', (route) => route.fulfill({ json: { boards: [board] } }));
+  await page.route('**/api/boards/night', (route) => route.fulfill({ json: { board, columns } }));
+  await page.route('**/api/boards/night/members', (route) => route.fulfill({ json: { members: [] } }));
+  await page.goto('/login');
+  await appThemeToggle(page, 'dark').click();
+  await expectAppTheme(page, 'dark');
+  await login(page);
+  await expectAppTheme(page, 'dark');
+  await page.getByRole('link', { name: board.name, exact: true }).click();
+  await expectAppTheme(page, 'dark');
+  const search = page.getByRole('searchbox', { name: 'Search card titles' });
+  const cards = page.getByRole('region', { name: 'To Do', exact: true }).getByRole('heading', { level: 3 });
+  await search.fill('Review');
+  await expect(cards).toHaveText(['Review copy', 'Review layout']);
+  await appThemeToggle(page, 'light').click();
+  await expectAppTheme(page, 'light');
+  await expect(search).toHaveValue('Review');
+  await expect(cards).toHaveText(['Review copy', 'Review layout']);
+  await appThemeToggle(page, 'dark').click();
+
+  const otherTab = await context.newPage();
+  await otherTab.emulateMedia({ colorScheme: 'light' });
+  await otherTab.goto('/forgot-password');
+  await expectAppTheme(otherTab, 'dark');
+  await page.getByRole('button', { name: 'Edit card Review copy' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit card' });
+  await expect(editor.locator('input[type="date"]')).toHaveCSS('color-scheme', 'dark');
+  await editor.getByLabel('Title').fill('Unsaved title');
+  await appThemeToggle(otherTab, 'light').click();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+  await appThemeToggle(otherTab, 'dark').click();
+  await expect(editor).toBeVisible();
+  await expect(editor.getByLabel('Title')).toHaveValue('Unsaved title');
+  await expect(editor.locator('input[type="date"]')).toHaveCSS('color-scheme', 'dark');
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(search).toHaveValue('Review');
+  await expect(cards).toHaveText(['Review copy', 'Review layout']);
+  await otherTab.close();
+
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  const sharing = page.getByRole('dialog', { name: 'Share board' });
+  await expect(sharing).toHaveCSS('background-color', 'rgb(27, 42, 65)');
+  expect(await sharing.evaluate((dialog) => getComputedStyle(dialog, '::backdrop').backgroundColor)).toBe('rgba(5, 10, 20, 0.72)');
+  await expect(sharing.getByRole('heading', { name: /Editors/ })).toBeVisible();
+  await sharing.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('link', { name: 'Kanban', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-app-theme');
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+  await expect(page.getByRole('button', { name: /Switch to (dark|light) mode/ })).toHaveCount(0);
+  await page.goBack();
+  await expectAppTheme(page, 'dark');
+});
+
 test('board title, priority, and due-date filters preserve saved order and calendar days', async ({ page }, testInfo) => {
   test.skip(realApi, 'Requires a board with known order and controlled API requests.');
   // A negative offset catches accidental local-time formatting. Apia skipped

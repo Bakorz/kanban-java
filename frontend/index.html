@@ -17,7 +17,19 @@
     <script>
       (function () {
         var path = location.pathname;
-        if (path !== '/' && path !== '/preview') return;
+        if (!/^\/(preview\/*)?$/i.test(path)) {
+          // The HTML is shared with the light-only landing page. Apply saved app
+          // preferences here, before CSS or the React bundle can paint the app.
+          var scheme;
+          try { scheme = localStorage.getItem('kanban-theme'); } catch (_) { /* Storage is optional. */ }
+          if (scheme !== 'light' && scheme !== 'dark') {
+            scheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.dataset.appTheme = scheme;
+          document.querySelector('meta[name="color-scheme"]').content = scheme;
+          document.querySelector('meta[name="theme-color"]').content = scheme === 'dark' ? '#101a2b' : '#ffffff';
+          return;
+        }
         var head = document.head;
         var root = document.documentElement;
         root.dataset.type = 'software';

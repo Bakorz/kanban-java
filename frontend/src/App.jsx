@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './Auth.jsx';
 import { AuthPage } from './AuthPages.jsx';
 import { Board, Dashboard } from './Boards.jsx';
 import { Landing } from './Landing.jsx';
+import { useAppTheme } from './theme.js';
 import { ErrorMessage, Page, WorkspaceLoading, useOperation } from './ui.jsx';
 
 export function HealthCheck() {
@@ -99,11 +100,22 @@ function LogoutDisclosure({ pending, onConfirm }) {
   </div>;
 }
 
-function Shell() {
+function ThemeToggle({ scheme, toggle }) {
+  const dark = scheme === 'dark';
+  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  return <button className="app-header__theme" type="button" aria-label={label} title={label} onClick={toggle}>
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      {dark ? <><circle cx="10" cy="10" r="3.5" /><path d="M10 2v2m0 12v2M2 10h2m12 0h2M4.3 4.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4" /></>
+        : <path d="M16.9 12A7.2 7.2 0 0 1 8 3.1a7 7 0 1 0 8.9 8.9Z" />}
+    </svg>
+  </button>;
+}
+
+function Shell({ theme }) {
   const auth = useAuth();
   const op = useOperation();
   const { pathname } = useLocation();
-  const onAuth = AUTH_ROUTES.has(pathname);
+  const onAuth = AUTH_ROUTES.has(pathname.replace(/\/+$/, '').toLowerCase());
   function signOut() {
     void op.run(async () => {
       const { error } = await auth.client.auth.signOut();
@@ -111,13 +123,15 @@ function Shell() {
     });
   }
   return <>
-    <style>{'main h1[tabindex="-1"]:focus{outline:none}body.auth-body main h1[tabindex="-1"]:focus{text-decoration:underline;text-decoration-color:#1d4ed8;text-decoration-thickness:2px;text-underline-offset:8px}'}</style>
     <a className="skip-link" href="#content">Skip to main content</a>
     <header className={`app-header${onAuth ? ' app-header--auth' : ''}`}>
       <Link className="brand" to="/"><BrandMark />Kanban</Link>
-      {onAuth ? <nav aria-label="Account"><Link className="app-header__back" to="/">Back to home</Link></nav>
-        : auth.session ? <LogoutDisclosure key={`${auth.generation}:${pathname}`} pending={op.pending} onConfirm={signOut} />
-          : !auth.loading && <Link className="app-header__login" to="/login">Log in</Link>}
+      <div className="app-header__actions">
+        {onAuth ? <nav aria-label="Account"><Link className="app-header__back" to="/">Back to home</Link></nav>
+          : auth.session ? <LogoutDisclosure key={`${auth.generation}:${pathname}`} pending={op.pending} onConfirm={signOut} />
+            : !auth.loading && <Link className="app-header__login" to="/login">Log in</Link>}
+        <ThemeToggle {...theme} />
+      </div>
     </header>
     <ErrorMessage error={op.error} />
     <Routes>
@@ -136,10 +150,12 @@ function Shell() {
   </>;
 }
 export function App({ authClient }) {
+  const { pathname } = useLocation();
+  const theme = useAppTheme(/^\/(?:preview\/*)?$/i.test(pathname));
   return <AuthProvider {...(authClient !== undefined ? { client: authClient } : {})}>
     <Routes>
       <Route path="/" element={<Landing />} />
-      <Route path="*" element={<Shell />} />
+      <Route path="*" element={<Shell theme={theme} />} />
     </Routes>
   </AuthProvider>;
 }
