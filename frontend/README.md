@@ -166,3 +166,7 @@ latest and is within the advisory's affected range. Do not blindly run
 Keep development tooling loopback-only, do not supply untrusted glob patterns,
 and update/retest the lockfile when an upstream patch is published. This is a
 known unresolved tooling advisory, not a clean full dependency audit.
+
+### Turnstile for Supabase Auth
+
+For public signup, build with `VITE_TURNSTILE_SITE_KEY` set to the public widget key for the deployment hostname. Store its secret only in Supabase Auth → Bot and Abuse Protection. Deploy compatible clients before enabling enforcement, and validate signup with email confirmation, password login, recovery, and Google OAuth separately. An empty key is for local/mock auth or a project without CAPTCHA enforcement; do not use an empty key on the public production build. Keep Cloudflare Access enabled until live checks pass.

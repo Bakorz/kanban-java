@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { configurationNotice, safeRedirect, useAuth } from './Auth.jsx';
 import { ErrorMessage, useOperation } from './ui.jsx';
+import { TurnstileChallenge } from './TurnstileChallenge.jsx';
 import './auth.css';
 
 const titles = { login: 'Log in to Kanban', register: 'Create a Kanban account', forgot: 'Reset your Kanban password', reset: 'Choose a new Kanban password', callback: 'Authentication callback' };
@@ -86,6 +87,10 @@ export function AuthPage({ kind }) {
   const [message, setMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [openingGoogle, setOpeningGoogle] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [challenge, setChallenge] = useState(0);
+  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim();
+  const requiresCaptcha = Boolean(siteKey) && ['login', 'register', 'forgot'].includes(kind);
   const next = safeRedirect(new URLSearchParams(location.search).get('next'));
   const title = titles[kind];
   const hasCredentials = kind === 'login' || kind === 'register';
@@ -112,33 +117,42 @@ export function AuthPage({ kind }) {
   }
   async function submit(event) {
     event.preventDefault();
-    if (!auth.client || !allowedReset) return;
+    if (!auth.client || !allowedReset || op.pending || (requiresCaptcha && !captchaToken)) return;
     const form = new FormData(event.currentTarget);
     const email = String(form.get('email') || '').trim();
     const password = String(form.get('password') || '');
-    await op.run(async () => {
-      setMessage('');
-      if (kind === 'login') {
-        const { error } = await auth.client.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        navigate(next, { replace: true });
-      } else if (kind === 'register') {
-        const { data, error } = await auth.client.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
-        if (error) throw error;
-        if (data.session) navigate('/dashboard', { replace: true });
-        else setMessage('Check your email to confirm your account, then log in. No workspace is available until your email is confirmed.');
-      } else if (kind === 'forgot') {
-        // Always use a neutral response, including provider errors, to avoid account enumeration.
-        try { await auth.client.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` }); } catch { /* neutral by design */ }
-        setMessage('If an account exists for this email, you will receive a password recovery link. Check your inbox and spam folder.');
-      } else if (kind === 'reset') {
-        if (!auth.recovery || !auth.session) throw new Error('Open a valid recovery link before changing your password.');
-        const { error } = await auth.client.auth.updateUser({ password });
-        if (error) throw error;
-        auth.finishRecovery();
-        setMessage('Your password has been updated. You can return to your boards.');
+    const captcha = requiresCaptcha ? { captchaToken } : {};
+    if (requiresCaptcha) setCaptchaToken('');
+    try {
+      await op.run(async () => {
+        setMessage('');
+        if (kind === 'login') {
+          const { error } = await auth.client.auth.signInWithPassword({ email, password, ...(requiresCaptcha ? { options: captcha } : {}) });
+          if (error) throw error;
+          navigate(next, { replace: true });
+        } else if (kind === 'register') {
+          const { data, error } = await auth.client.auth.signUp({ email, password, options: { ...captcha, emailRedirectTo: `${window.location.origin}/auth/callback` } });
+          if (error) throw error;
+          if (data.session) navigate('/dashboard', { replace: true });
+          else setMessage('Check your email to confirm your account, then log in. No workspace is available until your email is confirmed.');
+        } else if (kind === 'forgot') {
+          // Always use a neutral response, including provider errors, to avoid account enumeration.
+          try { await auth.client.auth.resetPasswordForEmail(email, { ...captcha, redirectTo: `${window.location.origin}/reset-password` }); } catch { /* neutral by design */ }
+          setMessage('If an account exists for this email, you will receive a password recovery link. Check your inbox and spam folder.');
+        } else if (kind === 'reset') {
+          if (!auth.recovery || !auth.session) throw new Error('Open a valid recovery link before changing your password.');
+          const { error } = await auth.client.auth.updateUser({ password });
+          if (error) throw error;
+          auth.finishRecovery();
+          setMessage('Your password has been updated. You can return to your boards.');
+        }
+      });
+    } finally {
+      if (requiresCaptcha) {
+        setCaptchaToken('');
+        setChallenge((value) => value + 1);
       }
-    });
+    }
   }
   return <AuthFrame title={title} documentTitle={documentTitles[kind]} lead={leads[kind]}>
     {!auth.client ? <p className="notice auth-notice">{configurationNotice}</p> : <>
@@ -165,8 +179,9 @@ export function AuthPage({ kind }) {
           </div>
           {kind !== 'login' && <p id={passwordHintId} className="auth-hint">Use at least 8 characters.</p>}
         </div>}
+        {requiresCaptcha && <TurnstileChallenge key={challenge} siteKey={siteKey} onToken={setCaptchaToken} />}
         <ErrorMessage error={op.error} />
-        <button className="auth-submit" type="submit" disabled={op.pending}>{op.pending && !openingGoogle ? 'Please wait…' : submitLabels[kind]}{!op.pending && <Arrow />}</button>
+        <button className="auth-submit" type="submit" disabled={op.pending || (requiresCaptcha && !captchaToken)}>{op.pending && !openingGoogle ? 'Please wait…' : submitLabels[kind]}{!op.pending && <Arrow />}</button>
         {hasCredentials && <>
           <div className="auth-divider"><span>or</span></div>
           <GoogleButton kind={kind} disabled={op.pending} onClick={signInWithGoogle} />
