@@ -208,6 +208,11 @@ body.auth-body { background: var(--app-canvas, #f4f8ff); }
   line-height: 1.45;
 }
 
+.auth-verification {
+  inline-size: round(down, 100%, 1px);
+  margin-block-start: 1.1rem;
+}
+
 .auth-card .notice {
   max-inline-size: none;
   margin: 1.1rem 0 0;
