@@ -67,6 +67,7 @@ logs/
 Thumbs.db
 *~
 
+.GOOGLE_DOCS_WORKFLOW.md
 # Keep dependency lockfiles and reviewed SQL migrations tracked.
 # Never put secrets into example files or migration SQL.
 # .gitignore is not a secret scanner and does not protect already tracked files.
